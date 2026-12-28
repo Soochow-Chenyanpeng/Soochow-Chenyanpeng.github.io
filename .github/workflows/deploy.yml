@@ -1,0 +1,57 @@
+name: Deploy site from upload bundle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "chen-site-upload.zip"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Unpack and check the site bundle
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          unzip -q chen-site-upload.zip -d _site
+          test -f _site/index.html
+          test -f _site/assets/css/site-blue.css
+          test -f _site/assets/js/shell.js
+          test -f _site/assets/js/fog-detect.js
+          test -f _site/assets/img/fog-project/blue/dcp_vu15_crop.png
+          test -f _site/project-fog-lpr-detect.html
+          echo "Files: $(find _site -type f | wc -l)"
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
