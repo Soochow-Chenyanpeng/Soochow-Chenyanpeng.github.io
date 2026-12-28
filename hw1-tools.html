@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#06172b">
+  <title>四个工具，各管一段 · 作业01 实践篇</title>
+  <meta name="description" content="作业一实践篇：Trae / WorkBuddy / DeepSeek / Codex 各自用在哪一段活上、顺手在哪、卡在哪，以及一条完整的 Python 作业流程。">
+  <meta property="og:title" content="四个工具，各管一段">
+  <meta property="og:description" content="选工具的标准不是谁最强，而是这段活它顺手吗；验收标准只有一条：能不能自己讲明白。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='6' fill='%2306172b'/%3E%3Ctext x='32' y='45' font-family='Arial,sans-serif' font-size='34' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/v2.css">
+  <link rel="stylesheet" href="assets/css/site-blue.css?v=1">
+</head>
+<body class="page-hw1-tools">
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="index.html"><span class="brand-dot" aria-hidden="true"></span>陈燕芃<span class="brand-sub">YANPENG</span></a>
+      <nav class="top-nav" aria-label="主导航">
+        <a href="index.html">首页</a>
+        <a href="homework.html" aria-current="page">课程作业</a>
+        <a href="lab.html">实验</a>
+        <a href="about.html">关于</a>
+      </nav>
+    </div>
+    <div class="progress" aria-hidden="true"><i data-progress></i></div>
+  </header>
+
+  <main id="main" class="wrap wrap-narrow">
+    <div class="article-head">
+      <div class="head-photo hw1-tools" aria-hidden="true"></div>
+      <div class="file-watermark" aria-hidden="true">01</div>
+      <p class="eyebrow">作业 01 · 实践篇 / HW1 · PRACTICE</p>
+      <h1>四个工具，各管一段</h1>
+      <p class="article-deck">
+        课程要求：从 Trae / WorkBuddy / Codex / Claude 里挑一个装上、真用一次，然后讲清楚用它干了什么、卡了什么。
+        我理解验收重点不是「装没装上」——下载安装谁都会。真正要看的是：有没有让它替我做掉一件原本麻烦的事，以及我能不能分辨它给的东西哪些是对的。
+      </p>
+      <div class="article-meta">
+        <span>2026 / 10</span>
+        <span>实践篇 · 约 8 分钟</span>
+        <span>4 个工具 · 3 次卡住</span>
+        <span>姊妹篇：<a href="hw1-agent.html">概念篇 · Agent 五个部件</a></span>
+      </div>
+    </div>
+
+    <div class="tldr">
+      <p class="tldr-label">TL;DR / 如果只看三行</p>
+      <p class="tldr-main">我不是只装了一个。Python 作业、PPT、这个网站，正好是三种不同的活，各有一个更顺手的工具。选工具的标准不是「谁最强」，而是「这一段活它顺手吗」；验收标准只有一条：<strong>能不能自己讲明白</strong>。</p>
+      <div class="metrics">
+        <div class="metric"><strong>4</strong><span>个工具：Trae / WorkBuddy / DeepSeek / Codex</span></div>
+        <div class="metric"><strong>5</strong><span>步流程：先想清楚，再让它起草</span></div>
+        <div class="metric"><strong>3</strong><span>次卡住：幻觉接口、越改越坏、编码坑</span></div>
+      </div>
+      <div class="readpath">
+        <span>读法</span>
+        <a href="#part-1">分工表</a>
+        <a href="#part-2">四个工具</a>
+        <a href="#part-3">一次完整作业</a>
+        <a href="#part-4">卡住的地方</a>
+      </div>
+    </div>
+
+    <article class="prose">
+<h2 id="part-1">一 先看分工：什么活交给谁</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">工具</th><th scope="col">我让它干的活</th><th scope="col">顺手的地方</th><th scope="col">卡住的地方</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Trae</strong></td><td>写代码、读报错、按意见小步改</td><td>出初版快；报错能指到具体变量和行</td><td>环境差异不主动提醒，比如文件编码</td></tr>
+            <tr><td><strong>WorkBuddy</strong></td><td>大纲 → PPT，按反馈局部改</td><td>版式和模板省事，不用从头排版</td><td>图里的数字、讲解顺序要自己重核</td></tr>
+            <tr><td><strong>DeepSeek</strong></td><td>拆题、Review、想边界情况、建站</td><td>能把题目拆成输入 / 处理 / 输出</td><td>要盯住它别绕开要求</td></tr>
+            <tr><td><strong>Codex</strong></td><td>这个站的后半程：直接改文件、跑起来看</td><td>会自己动文件、执行命令，不是只给文本</td><td>结构和取舍得我来定</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>四个工具没有「谁替代谁」，只有「这段活归谁」。下面每个工具写一次具体的经历，而不是功能列表。</p>
+
+<h2 id="part-2">二 四个工具，各管一段</h2>
+
+      <details class="evidence" open>
+        <summary>① Trae：写代码和读报错</summary>
+        <div class="evidence-body">
+          <ul>
+            <li>按题目生成初版代码，我再逐行看一遍；</li>
+            <li>把红色报错贴回去，让它解释是哪个变量、哪一行；</li>
+            <li>按我的修改意见小步改，不让它一次重写整段。</li>
+          </ul>
+          <p>有一次读文件统计词频，它给的版本默认按 utf-8 处理；我把文件换成 gbk 就直接崩了，它一开始并没有提醒。后来我固定做两件事：自己先跑一遍，再让它解释关键行——报错本身反而成了最好的教材。</p>
+          <p><strong>我的判断：</strong>它适合「有明确输入输出、能立刻跑起来验证」的小段代码；不适合替我做设计决策。</p>
+        </div>
+      </details>
+
+      <details class="evidence">
+        <summary>② WorkBuddy：把大纲变成 PPT</summary>
+        <div class="evidence-body">
+          <ul>
+            <li>按大纲出页面，补图表、调节奏；</li>
+            <li>按我的反馈做局部修改，不整份重做。</li>
+          </ul>
+          <p>模板和版式确实省事，但审美和事实要自己收拾：图里的数字我都回到原始数据核过一遍，讲解顺序也重新排过。</p>
+          <p><strong>我的判断：</strong>排版可以外包，观点不行。PPT 讲什么、按什么顺序讲，仍然是我自己的事。</p>
+        </div>
+      </details>
+
+      <details class="evidence">
+        <summary>③ DeepSeek：拆题、Review、建站</summary>
+        <div class="evidence-body">
+          <ul>
+            <li>把题目拆成输入、处理、输出，再检查边界条件；</li>
+            <li>压缩 PPT 文案，模拟听众可能追问什么；</li>
+            <li>写这个网站：结构、文案、代码，一轮轮改。</li>
+          </ul>
+          <p><strong>我的判断：</strong>它最有用的时候不是「给我答案」，而是「帮我把题目问清楚」。边界情况（空文件、编码、超长行）基本都是它提醒我补的。</p>
+        </div>
+      </details>
+
+      <details class="evidence">
+        <summary>④ Codex：这个站的后半程</summary>
+        <div class="evidence-body">
+          <ul>
+            <li>直接改文件、跑起来看，而不是只在对话里给代码；</li>
+            <li>把第一版的单文件博客重排成「首页 + 三个作业页」，并把 MLP lab 原样迁过去。</li>
+          </ul>
+          <p><strong>我的判断：</strong>能动手的工具确实更像 agent（这和概念篇里「工具有没有、会不会读结果」是同一件事），但结构、取舍、验收还是得我来。它改得快，我要看得很仔细。</p>
+        </div>
+      </details>
+
+<h2 id="part-3">三 一次完整的 Python 作业</h2>
+      <ol>
+        <li>自己先想十分钟，写清楚输入和输出是什么；</li>
+        <li>让 Trae 起草，跑通第一版；</li>
+        <li>自己运行、看报错，把错误原文贴回去让它解释；</li>
+        <li>让 DeepSeek 找边界情况（空文件、编码、超长行）；</li>
+        <li>自己改注释、加一个测试，最后能讲清每一行。</li>
+      </ol>
+      <p>这套流程之后，卡住的时间明显变短。但「能不能自己讲明白」仍然是我判断写完没写完的标准。</p>
+
+<h2 id="part-4">四 卡住的地方</h2>
+      <ul>
+        <li>它会给出不存在的函数和参数，看起来特别像真的，跑一下才知道；</li>
+        <li>「再优化一下」很可能把能跑的代码改坏——小步改、每步都跑，比一次大改安全；</li>
+        <li>中文注释里偶尔混进英文变量名，改的时候容易漏。</li>
+      </ul>
+      <p>这三条后来变成了概念篇里的那张「失败模式 → 护栏」表：不是模型变笨了，是没有人负责验收。</p>
+
+
+<h2 id="part-5">五 结论</h2>
+      <blockquote>验收标准只有一条：能自己讲明白。</blockquote>
+      <p>四个工具的分工：Trae 写和调，DeepSeek 拆和审，WorkBuddy 排版，Codex 把站改出来。工具不需要多，放对位置就行；代码必须自己跑通，PPT 必须自己能讲清。</p>
+
+      <aside class="pitfalls" aria-label="踩坑记录">
+        <p class="pitfalls-label">踩坑记录 / What went wrong</p>
+        <ul>
+<li><span>一</span><div>四个工具里最耗时的不是调用，是<b>权限和环境配置</b>；真正跑通之前，大部分时间花在让它「能拿到东西」。</div></li>
+<li><span>二</span><div>让工具直接读网页经常失败，改成<b>先抓取、再喂给模型</b>之后稳定很多。</div></li>
+<li><span>三</span><div>同一个任务换工具结果会不一致，所以对比时只能<b>固定来源、固定输入</b>，否则数字没有意义。</div></li>
+        </ul>
+      </aside>
+
+      <div class="post-tags">
+        <span class="tag">作业01</span>
+        <span class="tag">Trae</span>
+        <span class="tag">WorkBuddy</span>
+        <span class="tag">DeepSeek</span>
+        <span class="tag">Codex</span>
+      </div>
+
+      <nav class="post-nav" aria-label="相关页面">
+        <a href="hw1-agent.html"><span>PREV / 概念篇</span>Agent：从「问到答」到「问到做」</a>
+        <a href="hw2-mlp.html"><span>NEXT / 作业 02</span>手搓一个极小的 MLP，看它学会 XOR</a>
+      </nav>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>陈燕芃 · 苏州大学人工智能 · <span data-year>2026</span></p>
+    <p class="foot-links"><a href="about.html">关于</a><a href="#" data-print>打印本页</a><a href="#" data-top>回到顶部 ↑</a></p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="assets/js/shell.js"></script>
+</body>
+</html>

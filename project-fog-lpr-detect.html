@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>真实车牌检测：一张真实照片，怎样变成车牌号？— 大雾天气下的车牌识别</title>
+  <meta name="description" content="28 张真实车牌与模拟雾图上的完整流程：找牌、裁剪、去雾双分支、字符概率、0.85 门槛与结果边界。">
+  <meta name="theme-color" content="#071a30">
+  <link rel="stylesheet" href="assets/css/fog-blue.css?v=2">
+</head>
+<body class="fb-page">
+  <a class="fb-skip" href="#main">跳到正文</a>
+
+  <header class="fb-top">
+    <div class="fb-wrap fb-top-inner">
+      <a class="fb-brand" href="project-fog-lpr.html" aria-label="回到项目简介">
+        <span class="fb-brand-mark" aria-hidden="true"></span>
+        <span class="fb-brand-text">大雾天气下的车牌识别</span>
+      </a>
+      <nav class="fb-tabs" aria-label="项目板块">
+        <a class="fb-tab" href="project-fog-lpr-theory.html">理论依据</a>
+        <a class="fb-tab is-active" href="project-fog-lpr-detect.html" aria-current="page">真实车牌检测</a>
+      </nav>
+      <a class="fb-top-back" href="project-fog-lpr-hub.html">← 返回目录</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="fb-hero fb-hero--detect">
+      <div class="fb-wrap fb-hero-grid">
+        <div class="fb-hero-copy">
+          <p class="fb-eyebrow">真实车牌检测 / PIPELINE</p>
+          <h1 class="fb-hero-title">一张真实照片，<br>怎样变成一行<em>车牌号</em>？</h1>
+          <p class="fb-hero-lead">先找牌、裁剪，再读字，最后过门槛。系统同时跑<strong>原图</strong>与<strong>DCP 去雾</strong>两条分支：哪边有把握、更可信就听谁的；两边都不够格，就回答“看不清”。</p>
+          <div class="fb-hero-tags">
+            <span class="fb-hero-tag">7 张公开真实照片 + 21 张模拟雾图</span>
+            <span class="fb-hero-tag">YOLOv5 → fast-plate-ocr</span>
+            <span class="fb-hero-tag">最低字符概率门槛 0.85</span>
+            <span class="fb-hero-tag">0 误接受 · 6 张拒识</span>
+          </div>
+        </div>
+        <aside class="fb-hero-side">
+          <div class="fb-stats">
+            <div class="fb-stat">
+              <span class="fb-stat-num">22<small>/28</small></span>
+        <span class="fb-stat-label">整牌正确</span>
+            </div>
+            <div class="fb-stat">
+              <span class="fb-stat-num">22<small>/22</small></span>
+        <span class="fb-stat-label">接受全对</span>
+            </div>
+            <div class="fb-stat">
+              <span class="fb-stat-num">0</span>
+        <span class="fb-stat-label">误接受</span>
+            </div>
+            <p class="fb-stats-note">对照模型 RapidOCR 为 21/28，接受结果同样全部正确、0 误接受。样本只有 28 张，数字只说明本批数据上的表现。</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         一、总览
+         ============================================================ -->
+    <section class="fb-sec" id="flow">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">一 / 系统总览</p>
+          <h2 class="fb-h2">一条流程，两条分支：<br>原图跑一遍，去雾图再跑一遍。</h2>
+          <p class="fb-lead">默认读字器是 <strong>fast-plate-ocr</strong>，RapidOCR 作为对照。每条分支都独立完成找牌、裁剪、读字与判定，最终只输出一个答案。</p>
+        </header>
+
+        <div class="fb-flow">
+          <article class="fb-flow-card">
+            <span class="fb-flow-k">STEP 1</span>
+            <h3 class="fb-flow-title">输入</h3>
+            <p class="fb-flow-text">一张真实车牌照片，或它叠加模拟雾后的版本：清晰、轻雾、中雾、重雾。</p>
+          </article>
+          <article class="fb-flow-card">
+            <span class="fb-flow-k">STEP 2</span>
+            <h3 class="fb-flow-title">找牌</h3>
+            <p class="fb-flow-text">YOLOv5 在整张图里找车牌框，输出位置与检测分；允许检不到。</p>
+          </article>
+          <article class="fb-flow-card">
+            <span class="fb-flow-k">STEP 3</span>
+            <h3 class="fb-flow-title">裁剪</h3>
+            <p class="fb-flow-text">按框的宽高向外扩一圈，再等比放大到至少 128 像素高，送给读字器。</p>
+          </article>
+          <article class="fb-flow-card">
+            <span class="fb-flow-k">STEP 4</span>
+            <h3 class="fb-flow-title">读字</h3>
+            <p class="fb-flow-text">fast-plate-ocr 给出整串候选与逐字符概率；RapidOCR 作为另一套对照口径。</p>
+          </article>
+          <article class="fb-flow-card">
+            <span class="fb-flow-k">STEP 5</span>
+            <h3 class="fb-flow-title">判定</h3>
+            <p class="fb-flow-text">格式合法且最低字符概率 ≥ 0.85，这一路才算通过；否则不出牌号。</p>
+          </article>
+        </div>
+
+        <div class="fb-branch-box">
+          <h3 class="fb-h3">自动模式怎么选？</h3>
+          <div class="fb-branch-grid">
+            <article class="fb-branch-card">
+              <p class="fb-branch-name"><span class="fb-branch-dot" aria-hidden="true"></span>原图分支</p>
+              <p class="fb-branch-text">直接对输入图检测 → 裁剪 → 读字 → 算最低字符概率。不改变像素，原始细节最多。</p>
+            </article>
+            <article class="fb-branch-card">
+              <p class="fb-branch-name"><span class="fb-branch-dot fb-branch-dot--sky" aria-hidden="true"></span>DCP 去雾分支</p>
+              <p class="fb-branch-text">先对<strong>整张图</strong>做 DCP 去雾，再在去雾图上重新找牌、裁剪、读字 → 算最低字符概率。它可能救回重雾图，也可能把轻雾图弄糊。</p>
+            </article>
+          </div>
+          <ul class="fb-rules">
+            <li><strong>每一路都要同时通过：</strong>格式校验（只含 A–Z / 0–9，长度 4–8 位，至少 1 个字母和 1 个数字）与最低字符概率 ≥ 0.85。</li>
+            <li><strong>只有一路通过：</strong>就选这一路，输出它的车牌号。</li>
+            <li><strong>两路都通过：</strong>只有 DCP 的把握比原图高出 <strong>超过 0.02</strong> 才选 DCP，否则选原图。差距太小时不冒险换分支。</li>
+            <li><strong>两路都不过：</strong>拒识。内部分数只用来记录，界面不会把候选牌号当答案，只说“看不清”。</li>
+          </ul>
+        </div>
+
+        <p class="fb-callout"><strong>“最低字符概率”是什么？</strong>fast-plate-ocr 对最多 10 个槽位各打分：车牌通常占前 7 位，后面用补位符 <code>_</code> 填充；系统取<strong>全部槽位里最低的那个概率</strong>作为这串候选的把握。补位得分低，也可能说明模型不确定“读完了没有”。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         二、找牌
+         ============================================================ -->
+    <section class="fb-sec fb-sec--tint" id="detect">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">二 / 找牌：先知道看哪里</p>
+          <h2 class="fb-h2">检测器只回答一个问题：<br>车牌在哪一块？</h2>
+          <p class="fb-lead">YOLOv5s/n 把输入缩放到 640×640，在图上筛出候选框：检测置信度 ≥ 0.25 才保留，再用 NMS（IoU 0.45）去掉重复框并按分数排序。它不负责认字。</p>
+        </header>
+
+        <div class="fb-split">
+          <figure class="fb-photo-card">
+            <img class="fb-photo-img" src="assets/img/fog-project/guide/det_vu63_fog15_annotated.jpg" width="400" height="267" loading="lazy" alt="VU63 GTY 轻雾图的检测结果：绿框标出车牌并读出 VU63GTY（0.88），另有橙框标出一个未通过校验的候选">
+            <figcaption class="fb-photo-cap"><strong>VU63 GTY · 轻雾。</strong>绿框是最终读出的主车牌 VU63GTY（最低字符概率 0.88）；橙框“? (0.42)”是另一个候选，它没通过格式与门槛校验。标签里的 0.42 是那个候选的把握，<strong>不是检测分</strong>。</figcaption>
+          </figure>
+
+          <div>
+            <h3 class="fb-h3">这张图里，两个分数分别在说什么？</h3>
+            <div class="fb-fact-grid">
+              <div class="fb-fact">
+                <span class="fb-fact-k">主车牌位置 det bbox</span>
+                <span class="fb-fact-v">[85, 215, 141, 232]</span>
+              </div>
+              <div class="fb-fact">
+                <span class="fb-fact-k">主车牌检测分 det_conf</span>
+                <span class="fb-fact-v">0.829</span>
+              </div>
+              <div class="fb-fact">
+                <span class="fb-fact-k">误检候选检测分</span>
+                <span class="fb-fact-v">0.393 → 未通过校验</span>
+              </div>
+              <div class="fb-fact">
+                <span class="fb-fact-k">最终识别分 plate_conf</span>
+                <span class="fb-fact-v">VU63GTY · 0.8845</span>
+              </div>
+            </div>
+            <ul class="fb-list">
+              <li><strong>检测分 det_conf</strong>回答“这里像不像车牌”，由 YOLOv5 的框置信度给出。阈值 0.25 很宽松，宁可多找几个候选。</li>
+              <li><strong>识别分 plate_conf</strong>回答“读出来的字有多可靠”，对 fast-plate-ocr 来说就是 10 个槽位里的最低字符概率；最终门槛是 0.85。</li>
+              <li><strong>框只是候选，不是答案。</strong>货车贴纸、车标、灯框都可能被框出来；只有当某个框读出的字符通过格式校验与 0.85 门槛，才可能成为结果。若同一张图有多个合格框，取把握最高的那一个。</li>
+            </ul>
+            <p class="fb-side-note"><strong>像素是原图坐标：</strong>bbox 的格式是 <code>[x1, y1, x2, y2]</code>，单位为原图像素。输入 400×267，检测器内部会先做 letterbox 到 640×640，再把框映射回原图。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         三、裁剪
+         ============================================================ -->
+    <section class="fb-sec" id="crop">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">三 / 裁剪：留多少边，会改答案</p>
+          <h2 class="fb-h2">裁剪不是配角：<br>留边的大小会改变识别结果。</h2>
+          <p class="fb-lead">检测框只框住车牌的大致范围。系统按框的宽和高向外扩一段，再等比放大到至少 128 像素高：留得太紧可能切掉边缘字符，留得太宽又会把车灯、车标和背景带进来。</p>
+        </header>
+
+        <div class="fb-crop-grid">
+          <div>
+            <div class="fb-crop-visual">
+              <figure class="fb-crop-figure">
+                <img class="fb-crop-img" id="cropOverlay" src="assets/img/fog-project/guide/pad_cb7_v0_overlay.jpg" width="400" height="225" loading="lazy" alt="CB7 R605 清晰原图上的检测框与 v0 裁剪范围">
+                <figcaption class="fb-crop-cap" id="cropOverlayCap">CB7 R605 清晰原图 · 检测框与外扩后的裁剪范围</figcaption>
+              </figure>
+              <figure class="fb-crop-figure fb-crop-figure--result">
+                <img class="fb-crop-img" id="cropResult" src="assets/img/fog-project/guide/pad_cb7_v0_crop.jpg" width="191" height="128" loading="lazy" alt="CB7 R605 清晰原图按 v0 裁剪并放大后的读字输入">
+                <figcaption class="fb-crop-cap">送进读字器的裁剪图</figcaption>
+              </figure>
+            </div>
+            <div class="fb-pad-tabs" role="group" aria-label="切换裁剪留边档位">
+              <button type="button" class="fb-pad-btn is-on" data-pad="v0" aria-pressed="true">v0 · 紧</button>
+              <button type="button" class="fb-pad-btn" data-pad="v1" aria-pressed="false">v1</button>
+              <button type="button" class="fb-pad-btn" data-pad="v2" aria-pressed="false">v2</button>
+              <button type="button" class="fb-pad-btn" data-pad="v3" aria-pressed="false">v3 · 松</button>
+            </div>
+            <p class="fb-caption">CB7 R605 · 清晰原图；它的检测框约 119×71 像素。外框颜色随档位变化；v0 是默认 fast-plate-ocr 的设置，其他三档用来观察裁剪如何改变输入。</p>
+          </div>
+
+          <div class="fb-side-copy">
+            <h3 class="fb-h3">四档留边，其实是四组数</h3>
+            <div class="fb-readouts fb-readouts--3">
+              <div class="fb-readout">
+                <span>外扩 pad_x / pad_y</span>
+                <strong id="cropPadValue">0.04 / 0.10</strong>
+              </div>
+              <div class="fb-readout">
+                <span>原裁剪 → 放大后</span>
+                <strong id="cropSizeValue">128×86 → 191×128</strong>
+              </div>
+              <div class="fb-readout">
+                <span>等比放大倍数</span>
+                <strong id="cropScaleValue">×1.49</strong>
+              </div>
+            </div>
+            <pre class="fb-code-block">外扩：x1' = x1 − pad_x · w　　x2' = x2 + pad_x · w
+　　　y1' = y1 − pad_y · h　　y2' = y2 + pad_y · h
+放大：h' &lt; 128 → scale = 128 / h'（cubic）；否则不缩</pre>
+            <p class="fb-side-note" id="cropDesc">v0：左右各扩 4%、上下各扩 10%，把 128×86 的区域等比放大 1.49 倍到 191×128。默认 fast-plate-ocr 用的就是这一档紧裁剪。</p>
+            <p class="fb-side-note"><strong>这是识别器的一部分。</strong>默认 fast-plate-ocr 用 v0 拿到 22/28，套用更宽的裁剪反而落到 20–21/28；RapidOCR 在紧裁剪上只有 13/28，改用四档宽裁剪并投票才到 21/28。不是越紧越好，也不是越宽越好。</p>
+          </div>
+        </div>
+
+        <div class="fb-table-wrap" style="margin-top:28px;">
+          <table class="fb-table">
+            <thead>
+              <tr><th>档位</th><th>外扩 pad_x / pad_y</th><th>在图上裁下</th><th>送进读字器（高≥128）</th><th>等比放大</th></tr>
+            </thead>
+            <tbody>
+              <tr class="is-featured"><td><strong>v0 · 紧</strong></td><td class="fb-num">0.04 / 0.10</td><td class="fb-num">128 × 86</td><td class="fb-num">191 × 128</td><td class="fb-num">×1.49</td></tr>
+              <tr><td><strong>v1</strong></td><td class="fb-num">0.10 / 0.22</td><td class="fb-num">142 × 102</td><td class="fb-num">178 × 128</td><td class="fb-num">×1.25</td></tr>
+              <tr><td><strong>v2</strong></td><td class="fb-num">0.20 / 0.38</td><td class="fb-num">166 × 124</td><td class="fb-num">171 × 128</td><td class="fb-num">×1.03</td></tr>
+              <tr><td><strong>v3 · 松</strong></td><td class="fb-num">0.35 / 0.60</td><td class="fb-num">193 × 156</td><td class="fb-num">193 × 156</td><td class="fb-num">×1.00</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="fb-table-note">v3 裁出来的高度已经 ≥ 128，所以不缩小、也不再放大。默认模型只用 v0；RapidOCR 对照用四档宽裁剪（v0 的更宽版本）并做投票。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         四、原图与 DCP 双分支
+         ============================================================ -->
+    <section class="fb-sec fb-sec--tint" id="branch">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">四 / 原图与去雾：谁更有把握</p>
+          <h2 class="fb-h2">同一张图有两个答案，<br>系统听谁的？</h2>
+          <p class="fb-lead">去雾是并行分支：原图从整张图找牌读字，DCP 分支先去雾，再在去雾图上重新找牌读字。重雾时它可能救回一张牌；轻雾或清晰图上也可能帮倒忙。</p>
+        </header>
+
+        <div class="fb-case-grid">
+          <article class="fb-case">
+            <span class="fb-case-k">DCP 救回 / CB7 R605 · 重雾</span>
+            <h3 class="fb-case-title">原图没有有效检出，去雾后读出 0.9997</h3>
+            <p class="fb-case-text">重雾把原图压得又白又平，原图分支没有检出有效车牌；DCP 把对比度拉回来后，识别器读出 <strong>CB7R605</strong>，最低字符概率 <strong>0.9997</strong>，通过门槛。</p>
+            <span class="fb-case-out fb-case-out--ok">DCP 分支 → 接受</span>
+          </article>
+          <article class="fb-case">
+            <span class="fb-case-k">原图胜出 / VU63GTY · 轻雾</span>
+            <h3 class="fb-case-title">原图读对 0.8845，去雾反而把牌读糊</h3>
+            <p class="fb-case-text">原图读出 <strong>VU63GTY</strong>，0.8845 过了 0.85；DCP 分支把颜色和噪声一起放大，车牌候选读成 VU43CY，最低概率只有 0.292，没有合法读数。自动模式选原图。</p>
+            <span class="fb-case-out fb-case-out--warn">原图分支 → 接受</span>
+          </article>
+          <article class="fb-case">
+            <span class="fb-case-k">两路都不够 / VU63GTY · 中雾</span>
+            <h3 class="fb-case-title">原图 0.528、去雾 0.336，都拒识</h3>
+            <p class="fb-case-text">原图候选 VU63GTY（碰巧读对）最低只有 <strong>0.5281</strong>，DCP 候选 VU414VV 最低 <strong>0.3359</strong>，两边都低于 0.85。系统不输出牌号，只说“看不清”。</p>
+            <span class="fb-case-out fb-case-out--bad">拒识 → 看不清</span>
+          </article>
+        </div>
+
+        <p class="fb-callout"><strong>所以不能一律去雾。</strong>清晰图 7 张里，原图分支读对 6 张、DCP 分支只有 5 张；重雾图 7 张里，原图分支只有 3 张、DCP 分支回到 5 张。自动模式让两路各自跑完，再用门槛和优先级决定听谁的；两路都过不了就拒识。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         五、读字符
+         ============================================================ -->
+    <section class="fb-sec" id="read">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">五 / 读字：不是吐出一串答案</p>
+          <h2 class="fb-h2">每一位字符，<br>都有它的把握。</h2>
+          <p class="fb-lead">fast-plate-ocr 对最多 10 个字符槽位各输出一个概率；车牌通常占前 7 位，后面用补位符 <code>_</code> 填充。系统把<strong>全部槽位里最低的概率</strong>当作这一串候选的把握 <code>p_min</code>，再让它对着 0.85 的门槛。</p>
+        </header>
+
+        <div class="fb-panel fb-char-panel">
+          <div class="fb-char-tabs" role="group" aria-label="切换字符概率案例">
+            <button type="button" class="fb-char-tab is-on" data-char="vu15" aria-pressed="true">VU63GTY · 轻雾</button>
+            <button type="button" class="fb-char-tab" data-char="vu25" aria-pressed="false">VU63GTY · 中雾</button>
+            <button type="button" class="fb-char-tab" data-char="ksclear" aria-pressed="false">KS08AUY · 清晰（难例）</button>
+          </div>
+
+          <div class="fb-char-body">
+            <div class="fb-char-left">
+              <div class="fb-char-cropwrap">
+                <img class="fb-char-crop" id="charCrop" src="assets/img/fog-project/guide/crop_vu15.png" width="390" height="128" alt="VU63GTY 轻雾图的裁剪：字符仍清楚可辨">
+              </div>
+              <p class="fb-char-meta">这张裁剪来自真实系统的识别输入（<span id="charCropMeta">VU63GTY · 轻雾，390×128</span>）。下面 10 根柱子就是默认 fast-plate-ocr 对 10 个槽位给出的真实概率；补位 <code>_</code> 也在里面。</p>
+            </div>
+
+            <div class="fb-char-right">
+              <div class="fb-char-top">
+                <p class="fb-char-label">模型读出的候选</p>
+                <strong class="fb-char-plate" id="charPlate">VU63GTY</strong>
+                <span class="fb-char-truth" id="charTruth">真值 VU63GTY</span>
+                <span class="fb-tag fb-tag--ok" id="charVerdict">已识别 · 通过</span>
+              </div>
+              <div class="fb-char-metrics">
+                <div class="fb-char-metric">
+                  <span>最低字符概率 p_min</span>
+                  <strong id="charMinValue">0.8845</strong>
+                </div>
+                <div class="fb-char-metric">
+                  <span>10 槽位平均分</span>
+                  <strong id="charMeanValue">0.9877</strong>
+                </div>
+              </div>
+              <div class="fb-bars" id="charBars" role="img" aria-label="VU63GTY 十个槽位的字符概率柱状图"></div>
+              <div class="fb-legend" aria-hidden="true">
+                <span><i class="fb-legend-dot"></i>正常槽位</span>
+                <span><i class="fb-legend-dot fb-legend-dot--low"></i>最低槽位</span>
+                <span><i class="fb-legend-dot fb-legend-dot--pad"></i>补位槽位 <code>_</code></span>
+                <span><i class="fb-legend-dash"></i>门槛 0.85</span>
+              </div>
+              <p class="fb-char-reason" id="charReason">最低位 0.884 ≥ 0.85，且格式通过。</p>
+              <p class="fb-char-source">柱高 = 该槽位的字符概率，纵轴从 0 到 1；红色标出最低槽位，虚线是 0.85。数据是本地系统预计算的真实输出，浏览器里不跑模型。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="fb-why-grid">
+          <article class="fb-why-card">
+            <span class="fb-why-k">为什么不是平均分？</span>
+            <h3 class="fb-why-title">平均分会把弱的字符藏起来</h3>
+            <p class="fb-why-text">VU63GTY 中雾的 10 槽位平均是 <strong>0.9063</strong>，单看均值甚至能过 0.90；但第 6 位 T 只有 <strong>0.5281</strong>，于是最低分只有 0.5281，系统拒识。平均分被高分字符和三个补位 1.0 一起抬高了；<strong>最弱的那一位，才是错误最容易进来的地方</strong>。</p>
+          </article>
+          <article class="fb-why-card">
+            <span class="fb-why-k">为什么补位也算？</span>
+            <h3 class="fb-why-title">补位低，说明模型不确定“读完没有”</h3>
+            <p class="fb-why-text">KS08AUY 清晰图的候选是错的 <strong>88AU777</strong>；前 7 位最低也有 0.93，但第 8 位补位 <code>_</code> 只有 <strong>0.8364</strong>，10 位最低分就是 0.8364，低于 0.85，系统拒识。这道安全网拦下了一次误接受：门槛降到 0.83，它就会被放行。</p>
+          </article>
+        </div>
+
+        <p class="fb-callout"><strong>除了概率，还要过格式：</strong>候选非空、只含 A–Z / 0–9、长度 4–8 位，并且<strong>至少含一个字母和一个数字</strong>。不满足就直接不合格——概率再高也不算通过，避免把明显乱码当成车牌。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         六、门槛判定
+         ============================================================ -->
+    <section class="fb-sec fb-sec--tint" id="gate">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">六 / 判定：什么时候说“看不清”</p>
+          <h2 class="fb-h2">门槛 0.85：<br>放行多少、拦下多少，一眼看清。</h2>
+          <p class="fb-lead">把最低字符概率与门槛 <code>θ</code> 比：<strong>≥ θ 且格式合法</strong>，这一路才算通过。拖动滑块看 28 张图的去留；默认 0.85 落在安全平台中间。</p>
+        </header>
+
+        <div class="fb-panel fb-gate-panel">
+          <div class="fb-gate-grid">
+            <div>
+              <div class="fb-gate-head">
+                <label class="fb-control-label" for="gateRange">拒识门槛 θ</label>
+                <output class="fb-control-value" id="gateValue" for="gateRange">0.85</output>
+              </div>
+              <input class="fb-range" id="gateRange" type="range" min="0.50" max="0.95" step="0.01" value="0.85" aria-label="最低字符概率的拒识门槛">
+              <div class="fb-range-ends"><span>0.50 太松</span><span>0.95 太严</span></div>
+              <div class="fb-presets" role="group" aria-label="门槛预设">
+                <button type="button" class="fb-preset" data-set="0.80">0.80</button>
+                <button type="button" class="fb-preset is-on" data-set="0.85">0.85 · 默认</button>
+                <button type="button" class="fb-preset" data-set="0.90">0.90</button>
+              </div>
+              <div class="fb-gate-metrics">
+                <div class="fb-metric">
+                  <strong id="gateAccepted">22</strong>
+                  <span>接受 · 敢说</span>
+                </div>
+                <div class="fb-metric">
+                  <strong id="gateCorrect">22</strong>
+                  <span>其中读对</span>
+                </div>
+                <div class="fb-metric">
+                  <strong id="gateFalse">0</strong>
+                  <span>误接受</span>
+                </div>
+              </div>
+              <strong class="fb-gate-verdict fb-gate-verdict--ok" id="gateVerdict">安全平台 · 接受的全对</strong>
+              <p class="fb-gate-detail" id="gateDetail">门槛 0.85：22 张接受、22 张读对、0 张误接受；另外 6 张拒识。</p>
+
+              <div class="fb-bands">
+                <div class="fb-band" data-band="low">
+                  <span>0.50–0.83</span><strong>太松</strong>
+                  <p>KS08AUY 清晰图会被读成 88AU777 并误接受（0.8364）；0.52 及以下连 VU63GTY 中雾的 0.5281 也放进来。</p>
+                </div>
+                <div class="fb-band is-on" data-band="safe">
+                  <span>0.84–0.88</span><strong>安全平台</strong>
+                  <p>22 张接受、22 张读对、0 误接受；6 张拒识。默认取 0.85。</p>
+                </div>
+                <div class="fb-band" data-band="high">
+                  <span>0.89–0.95</span><strong>太严</strong>
+                  <p>VU63GTY 轻雾的 0.8845 被拦下，只剩 21 张接受且全对，少收 1 张正确。</p>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="fb-board-legend" aria-hidden="true">
+                <span><i class="fb-board-dot fb-board-dot--ok"></i>接受且读对</span>
+                <span><i class="fb-board-dot fb-board-dot--bad"></i>接受但读错</span>
+                <span><i class="fb-board-dot fb-board-dot--rej"></i>拒识</span>
+              </div>
+              <div class="fb-gate-board" id="gateBoard" role="table" aria-label="门槛 0.85 时 28 张图的去留：22 张接受且读对，6 张拒识"></div>
+              <p class="fb-panel-note">每一行是一张真实照片，四列依次是清晰、轻雾、中雾、重雾：绿色 ✓ 接受且读对，红色 ✗ 接受但读错，灰色 — 拒识。数字由同一批真实预测按门槛重算，不是重跑模型。</p>
+            </div>
+          </div>
+        </div>
+
+        <p class="fb-callout"><strong>为什么是 0.85？</strong>它不是一个理论最优值，而是在这 28 张图上能把误接受压到 0、又尽量多接受正确结果的区间 0.84–0.88 里取的中值。同一批图选出来的门槛，换数据、换真实雾天，需要重新校准；被拒识的图不会把内部候选（例如 88AU777）展示成答案。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         七、结果与边界
+         ============================================================ -->
+    <section class="fb-sec" id="results">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">七 / 结果与边界</p>
+          <h2 class="fb-h2">22/28 读对，<br>被接受的 22 个全对，0 误接受。</h2>
+          <p class="fb-lead">28 张图 = 7 张公开真实车牌照片 + 在这 7 张照片上叠加的 21 张模拟雾图（轻雾、中雾、重雾各 7 张）。默认 fast-plate-ocr 读对 22 张，拒识 6 张；被接受的 22 张全部正确。</p>
+        </header>
+
+        <div class="fb-results-grid">
+          <div>
+            <div class="fb-table-wrap">
+              <table class="fb-table">
+                <thead>
+                  <tr><th>模型</th><th>整牌正确</th><th>接受</th><th>接受正确率</th><th>误接受</th></tr>
+                </thead>
+                <tbody>
+                  <tr class="is-featured">
+                    <td><strong>fast-plate-ocr</strong><br><span class="fb-small">默认 · 最低字符概率 ≥ 0.85</span></td>
+                    <td class="fb-num">22 / 28（78.6%）</td>
+                    <td class="fb-num">22</td>
+                    <td class="fb-num">22 / 22（100%）</td>
+                    <td class="fb-num">0</td>
+                  </tr>
+                  <tr>
+                    <td><strong>RapidOCR</strong><br><span class="fb-small">对照 · OCR 置信度 ≥ 0.55</span></td>
+                    <td class="fb-num">21 / 28（75.0%）</td>
+                    <td class="fb-num">21</td>
+                    <td class="fb-num">21 / 21（100%）</td>
+                    <td class="fb-num">0</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="fb-table-note">默认比对照多读对 1 张：VU63GTY 轻雾图。RapidOCR 的 0.55 是 OCR 文本置信度，fast-plate-ocr 的 0.85 是逐字符最低概率，两个口径不能直接横比；表中比较的是最终结果。</p>
+          </div>
+
+          <div class="fb-bucket-panel">
+            <h3 class="fb-bucket-title">按雾档看：越浓，拒得越多</h3>
+            <div class="fb-buckets">
+              <div class="fb-bucket"><span class="fb-bucket-k">清晰</span><span class="fb-bucket-score">6 / 7</span><span class="fb-bucket-bar"><span style="width:86%"></span></span></div>
+              <div class="fb-bucket"><span class="fb-bucket-k">轻雾</span><span class="fb-bucket-score">6 / 7</span><span class="fb-bucket-bar"><span style="width:86%"></span></span></div>
+              <div class="fb-bucket"><span class="fb-bucket-k">中雾</span><span class="fb-bucket-score">5 / 7</span><span class="fb-bucket-bar"><span style="width:71%"></span></span></div>
+              <div class="fb-bucket"><span class="fb-bucket-k">重雾</span><span class="fb-bucket-score">5 / 7</span><span class="fb-bucket-bar"><span style="width:71%"></span></span></div>
+            </div>
+            <p class="fb-bucket-note">6 张拒识全部是：KS08AUY 的清晰 / 轻雾 / 中雾 / 重雾四张，加上 VU63GTY 的中雾、重雾。没有一张被“硬读”成错误车牌。</p>
+          </div>
+        </div>
+
+        <p class="fb-callout"><strong>默认模型多对的 1 张：</strong>VU63GTY 轻雾。原图分支的最低字符概率是 0.8845，刚好在 0.85 之上；RapidOCR 没能给出合法结果。差异只有 1 张，样本只有 28 张，不能把它当成普遍优越性。</p>
+
+        <div class="fb-boundary">
+          <h3 class="fb-boundary-title">使用前请知道这些边界</h3>
+          <div class="fb-boundary-grid">
+            <p class="fb-boundary-item"><strong>没有真实雾天数据。</strong>7 张公开清晰照片 + 在它们上叠加的 21 张模拟雾图；这里的“雾”是可重复的退化模拟，不是真实天气准确率。</p>
+            <p class="fb-boundary-item"><strong>样本小，门槛也是同批选的。</strong>28 张（7 张照片 × 4 档），0.85 来自这批图的 pilot 选择；换数据、换相机、换天气都要重新校准。</p>
+            <p class="fb-boundary-item"><strong>只做单行车牌。</strong>只接受由 A–Z / 0–9 组成的 4–8 位牌号，要求至少一个字母和一个数字；没有国家/地区格式规则，也不处理中文车牌或多行牌。</p>
+            <p class="fb-boundary-item"><strong>“识别了”不等于“识别对”。</strong>系统只能判断“自己有没有把握”；真实场景的误接受率需要更大、更多样的数据评估，这里的 0 只限本批 28 张。</p>
+            <p class="fb-boundary-item"><strong>有些样本会被固定拒识。</strong>复杂小车牌 KS08AUY 四档全部被拒；VU63GTY 中雾、重雾也被拒。拒识是安全行为，但会降低覆盖率。</p>
+            <p class="fb-boundary-item"><strong>网页是预计算回放。</strong>滑条、按钮和切换显示的是本地系统已经算好的真实输出；浏览器不推理，也不会上传照片。</p>
+          </div>
+        </div>
+
+        <p class="fb-credits">数据与模型：7 张清晰真实车牌照片来自 Roboflow「Vehicle Registration Plates」数据集（CC BY 4.0）；21 张雾图与全部数值由本地系统生成。检测使用 YOLOv5s/n（AGPL-3.0）；读字默认 fast-plate-ocr CCT-s-v2 global（MIT），对照 RapidOCR（Apache-2.0）；DCP 与双分支判定为本项目实现。</p>
+
+        <div class="fb-btn-row">
+          <a class="fb-btn fb-btn--blue" href="project-fog-lpr-theory.html">← 回到理论依据</a>
+          <a class="fb-btn fb-btn--outline" href="project-fog-lpr-hub.html">返回板块入口</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="fb-footer">
+    <div class="fb-wrap fb-footer-inner">
+      <div class="fb-footer-main">
+        <div class="fb-footer-brand">大雾天气下的车牌识别 <span>REAL PLATES · FULL PIPELINE</span></div>
+        <nav class="fb-footer-links" aria-label="页脚导航">
+          <a href="project-fog-lpr.html">项目简介</a>
+          <a href="project-fog-lpr-hub.html">板块入口</a>
+          <a href="project-fog-lpr-theory.html">理论依据</a>
+          <a href="homework.html">课程作业</a>
+          <a href="#main">回到顶部 ↑</a>
+        </nav>
+      </div>
+      <p class="fb-footer-note">网页互动为本地实验的预计算结果，不在浏览器里跑模型。所有数字只代表这 7 张公开照片与 21 张模拟雾图上的 pilot；没有真实雾天数据，也不构成实际道路场景的准确率承诺。</p>
+    </div>
+  </footer>
+
+  <script src="assets/js/fog-guide-data.js?v=1"></script>
+  <script src="assets/js/fog-detect.js?v=1"></script>
+</body>
+</html>

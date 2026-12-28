@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>课程作业 · 陈燕芃</title>
+  <meta name="description" content="人工智能概论的三次作业：Agent 的理解与应用、手搓 MLP，以及大雾天气下的车牌识别——用理论依据和真实车牌检测两个板块，讲清雾对车牌的影响、去雾原理与一套会拒识的本地识别流程。">
+  <meta name="theme-color" content="#06172b">
+  <meta property="og:title" content="课程作业与项目 · 陈燕芃">
+  <meta property="og:description" content="三次作业：Agent、手搓 MLP，以及大雾天气下的车牌识别；项目以项目简介、理论依据和真实车牌检测三个页面展示。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='6' fill='%2306172b'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='34' font-weight='600' text-anchor='middle' fill='%23ffffff'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/v2.css">
+  <link rel="stylesheet" href="assets/css/site-blue.css?v=1">
+</head>
+<body class="page-homework">
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="index.html"><span class="brand-dot" aria-hidden="true"></span>陈燕芃<span class="brand-sub">CHEN YANPENG</span></a>
+      <nav class="top-nav" aria-label="主导航">
+        <a href="index.html">首页</a>
+        <a href="homework.html" aria-current="page">课程作业</a>
+        <a href="lab.html">实验</a>
+        <a href="about.html">关于</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <div class="article-head">
+      <div class="head-photo homework" aria-hidden="true"></div>
+      <p class="eyebrow">Coursework / 2026</p>
+      <h1>三次作业，一个项目</h1>
+      <p class="article-deck">Agent 理解与应用、MLP 参数学习，以及一个雾天车牌项目：从雾对识别的影响、去雾原理，到一张真实照片怎样变成车牌号、何时拒识。</p>
+      <div class="article-meta">
+        <span>3 次作业 · 一个雾天车牌项目</span>
+        <span>项目 4 页：简介 → 入口 → 理论 / 检测</span>
+        <span>含 3 个交互实验</span>
+      </div>
+    </div>
+
+    <div class="entries">
+      <article class="entry">
+        <a class="entry-hit" href="hw1-agent.html" aria-label="打开作业一：Agent 的理解与应用"></a>
+        <div class="entry-num">一</div>
+        <div>
+          <div class="entry-kicker">
+            <span>Agent · 两篇</span>
+            <span class="status-mark done">已完成</span>
+          </div>
+          <h2 class="entry-title">Agent：理解与应用</h2>
+          <p class="entry-deck">
+            从概念到实践：先拆清 agent 和 chat 的差别（五个部件、五类失败、一条真实轨迹），
+            再把四个工具放回各自擅长的位置，最后落到一条完整的作业流程上。
+          </p>
+          <div class="entry-links">
+            <a href="hw1-agent.html">概念篇 · 从「问到答」到「问到做」</a>
+            <a href="hw1-tools.html">实践篇 · 四个工具，各管一段</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <a class="entry-hit" href="hw2-mlp.html" aria-label="打开作业二：手搓 MLP 看它学会 XOR"></a>
+        <div class="entry-num">二</div>
+        <div>
+          <div class="entry-kicker">
+            <span>MLP · 交互实验</span>
+            <span class="status-mark done">已完成</span>
+          </div>
+          <h2 class="entry-title">手搓一个极小的 MLP，看它学会 XOR</h2>
+          <p class="entry-deck">
+            160 个点、6 个 tanh、25 个可学习参数；反向传播手写，边界是算出来的。
+            附三个观察、一张对照实验表，以及可复现的记录。
+          </p>
+          <div class="entry-links">
+            <a href="hw2-mlp.html">打开实验</a>
+            <a href="hw2-mlp.html#repro">复现记录</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <a class="entry-hit" href="project-fog-lpr.html" aria-label="打开雾天车牌项目：大雾天气下的车牌识别"></a>
+        <div class="entry-num">三</div>
+        <div>
+          <div class="entry-kicker">
+            <span>Applied · CV / 雾天车牌项目</span>
+            <span class="status-mark done">已完成</span>
+          </div>
+          <h2 class="entry-title">大雾天气下的车牌识别</h2>
+          <p class="entry-deck">
+            大雾会压低对比度、颜色和清晰度，去雾也可能放大噪声与色偏。项目用 7 张公开真实车牌照片和 21 张模拟雾图搭了一个本地系统：
+            YOLOv5 找牌、fast-plate-ocr 读字，原图与去雾两条分支过 0.85 门槛，22/28 读对、被接受的 22 张全对、0 误接受。
+          </p>
+          <div class="entry-links">
+            <a href="project-fog-lpr.html">项目简介 · 先认识它</a>
+            <a href="project-fog-lpr-theory.html">理论依据 · 雾与去雾</a>
+            <a href="project-fog-lpr-detect.html">真实车牌检测 · 流程与结果</a>
+          </div>
+        </div>
+      </article>
+    </div>
+
+  </main>
+
+  <footer class="wrap foot">
+    <p>陈燕芃 · 苏州大学人工智能 · <span data-year>2026</span></p>
+    <p class="foot-links"><a href="about.html">关于</a><a href="#" data-print>打印本页</a><a href="#" data-top>回到顶部 ↑</a></p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="assets/js/shell.js"></script>
+</body>
+</html>

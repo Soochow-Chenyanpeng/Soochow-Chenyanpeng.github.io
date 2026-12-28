@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#06172b">
+  <title>Agent：从「问到答」到「问到做」 · 作业01 概念篇</title>
+  <meta name="description" content="作业一概念篇：用五个部件和一条真实轨迹，拆清楚 agent 和 chat 的差别，以及它会怎么坏、护栏放在哪。">
+  <meta property="og:title" content="Agent：从「问到答」到「问到做」">
+  <meta property="og:description" content="五个部件、一条真实轨迹、五类失败；以及一条验收标准：能自己讲明白。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='6' fill='%2306172b'/%3E%3Ctext x='32' y='45' font-family='Arial,sans-serif' font-size='34' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/v2.css">
+  <link rel="stylesheet" href="assets/css/site-blue.css?v=1">
+</head>
+<body class="page-hw1-agent">
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="index.html"><span class="brand-dot" aria-hidden="true"></span>陈燕芃<span class="brand-sub">YANPENG</span></a>
+      <nav class="top-nav" aria-label="主导航">
+        <a href="index.html">首页</a>
+        <a href="homework.html" aria-current="page">课程作业</a>
+        <a href="lab.html">实验</a>
+        <a href="about.html">关于</a>
+      </nav>
+    </div>
+    <div class="progress" aria-hidden="true"><i data-progress></i></div>
+  </header>
+
+  <main id="main" class="wrap wrap-narrow">
+    <div class="article-head">
+      <div class="head-photo hw1-agent" aria-hidden="true"></div>
+      <div class="file-watermark" aria-hidden="true">01</div>
+      <p class="eyebrow">作业 01 · 概念篇 / HW1 · CONCEPT</p>
+      <h1>Agent：从「问到答」到「问到做」</h1>
+      <p class="article-deck">
+        大模型很会回答问题，但它不会自己打开文件、跑一遍代码、看到报错再改。
+        这次我想搞清楚：从 chat 到 agent，中间多出来的那一步到底是什么。
+      </p>
+      <div class="article-meta">
+        <span>2026 / 11</span>
+        <span>概念篇 · 约 7 分钟</span>
+        <span>含 1 条真实轨迹</span>
+        <span>姊妹篇：<a href="hw1-tools.html">实践篇 · 四个工具</a></span>
+      </div>
+    </div>
+
+    <div class="tldr">
+      <p class="tldr-label">TL;DR / 如果只看三行</p>
+      <p class="tldr-main">Agent 不是「更会聊天的模型」，而是一个<strong>「目标 → 行动 → 观察 → 修正 → 停止」</strong>的循环；模型只是循环里的决策器。判断一个系统是不是 agent，看三件事：有没有工具、会不会读结果、有没有停止条件——缺一件，它就是个聊天框。</p>
+      <div class="metrics">
+        <div class="metric"><strong>5</strong><span>个部件：目标 / 规划 / 工具 / 观察 / 停止条件</span></div>
+        <div class="metric"><strong>5</strong><span>类典型失败：幻觉接口、改坏、丢约束、循环、假验收</span></div>
+        <div class="metric"><strong>1</strong><span>条验收标准：能不能自己讲明白每一行</span></div>
+      </div>
+      <div class="readpath">
+        <span>读法</span>
+        <a href="#part-1">先分清</a>
+        <a href="#part-2">五个部件</a>
+        <a href="#part-3">一条真实轨迹</a>
+        <a href="#part-4">它会怎么坏</a>
+      </div>
+    </div>
+
+    <article class="prose">
+<h2 id="part-1">一 先分清：会回答 ≠ 会做事</h2>
+      <p>我用过的大部分 AI 对话，止步于「给出一个看起来对的答案」。但作业的要求是「理解并应用」，所以我先给自己定了一条区分标准：看它的产物是什么。</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">维度</th><th scope="col">Chat（问答）</th><th scope="col">Agent（做事）</th></tr></thead>
+          <tbody>
+            <tr><td>产物</td><td>一段文本</td><td>世界里真实发生的变化：文件被改、命令跑过、页面能打开</td></tr>
+            <tr><td>状态</td><td>基本没有，每次重新开始</td><td>记得上一步的观察，并据此改下一步</td></tr>
+            <tr><td>失败方式</td><td>说得像真的，但是错的</td><td>做了一半卡住，或者悄悄绕开要求交差</td></tr>
+            <tr><td>我怎么验收</td><td>读一遍，判断逻辑</td><td>自己跑一遍，看结果对不对</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>这张表还解释了一个常见现象：为什么「让 AI 一次性写完整个项目」经常失败——那句话是把 agent 当 chat 用，期待它一次输出正确答案，而不是走完一个循环。</p>
+
+<h2 id="part-2">二 拆开看：五个部件</h2>
+      <p>我把一次完整的 agent 任务拆成五件事。缺任何一件，它要么退化成 chat，要么卡在半路。</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">部件</th><th scope="col">它负责什么</th><th scope="col">缺了会怎样</th></tr></thead>
+          <tbody>
+            <tr><td><strong>目标</strong></td><td>不是 prompt，而是「什么算完成」</td><td>一直在做，但不收敛</td></tr>
+            <tr><td><strong>规划</strong></td><td>把目标拆成能一步一步验证的步骤</td><td>东一榔头西一棒，改 A 弄坏 B</td></tr>
+            <tr><td><strong>工具</strong></td><td>读写文件、跑命令、搜索、调 API</td><td>只能说，不能做</td></tr>
+            <tr><td><strong>观察</strong></td><td>读回工具的输出：报错、文件内容、页面</td><td>犯了错自己不知道，越改越远</td></tr>
+            <tr><td><strong>停止条件</strong></td><td>什么时候算完、什么时候该放弃</td><td>死循环，或者拿半成品交差</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>记忆和上下文只是辅助，不是本质。很多所谓「agent」，实际结构就是：一次规划 + 若干次工具调用 + 一个判断成功的检查。难的不是把它做出来，难的是让这些部件真的闭合。</p>
+
+<h2 id="part-3">三 一次真实轨迹：把 XOR 实验搬进网页</h2>
+      <p>下面这条轨迹不是演示，是第二次作业真实发生的顺序（反复的那几轮我合并了）。</p>
+      <ol class="trace">
+        <li><b>目标</b><p>把 numpy 手写的 MLP 变成网页里能拖参数的实验，而且页面上的 loss / 准确率要和本地跑出来的一致。</p></li>
+        <li><b>规划</b><p>先确认 numpy 版本的数值，再拆成四块：数据 → 前向 / 反向 → canvas 绘制 → 控件；一块一块搬，每搬一块都能单独验证。</p></li>
+        <li><b>调工具</b><p>把第一版 canvas 绘制交给 agent；跑起来，先看边界是不是一条直线。</p></li>
+        <li><b>观察</b><p>loss 不下降。把控制台里的数字贴回去对照，发现梯度漏了除以样本数，量级大了 160 倍。</p></li>
+        <li><b>修正</b><p>小步改：只动梯度那三行，其它不碰，再跑。边界开始弯了，但 2 个神经元那一组卡在 0.25。</p></li>
+        <li><b>停止</b><p>给自己定验收：宽度 1 / 2 / 6、学习率 0.1 / 0.3 / 1 这几组数字都能复现，并且和 numpy 一致，才算完成。</p></li>
+      </ol>
+      <p>最关键的是第 4 步：<strong>不是我发现了 bug，是我让它把输出交出来，我才发现 bug。</strong> agent 的价值在「愿意把每一步都跑一遍」，我的价值在「决定跑哪一步，以及哪一步算过」。</p>
+
+<h2 id="part-4">四 它会怎么坏：五类失败和我的护栏</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">失败模式</th><th scope="col">表现</th><th scope="col">我的护栏</th></tr></thead>
+          <tbody>
+            <tr><td>幻觉接口</td><td>编出不存在的函数名、参数、返回值</td><td>先跑一遍再信；报错原文贴回去，不转述</td></tr>
+            <tr><td>过度自信地改坏</td><td>能跑的代码被「再优化一下」弄坏</td><td>小步改，每步都跑，保留能回滚的版本</td></tr>
+            <tr><td>丢约束</td><td>上下文一长，忘了「不要用深度学习库」这类要求</td><td>把约束写成文件里的清单，每轮对照</td></tr>
+            <tr><td>循环</td><td>反复撞同一个错误，越修越复杂</td><td>设重试上限，两次不成就换策略</td></tr>
+            <tr><td>假验收</td><td>说「已完成」，但根本没验证</td><td>验收命令和标准由我定，最后一遍自己跑</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>这五条基本覆盖了我遇到的大部分情况。它们的共同点不是「模型不够聪明」，而是「没有人负责验收」。</p>
+
+<h2 id="part-5">五 人机分工：谁负责哪一段</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">我负责</th><th scope="col">它负责</th></tr></thead>
+          <tbody>
+            <tr><td>定义问题：什么算完成</td><td>把目标拆成可选步骤</td></tr>
+            <tr><td>做判断：这个结果对不对</td><td>快速产出多个版本供我挑</td></tr>
+            <tr><td>取舍：哪条路不走了</td><td>把重复劳动做完</td></tr>
+            <tr><td>验收：最后一遍自己跑</td><td>把状态、报错、改动讲清楚</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <blockquote>它不是替我思考，是替我把「想到」变成「试过」。</blockquote>
+
+<h2 id="part-6">六 结论</h2>
+      <p>所以我现在判断一个「AI 应用」是不是 agent，不看它名字里有没有 agent，而看三件事：有没有工具、会不会读结果、有没有停止条件。三件都有，它就是；缺一件，它就是个聊天框。</p>
+      <p>概念讲完，具体怎么用、卡在哪，见实践篇。</p>
+
+      <aside class="pitfalls" aria-label="踩坑记录">
+        <p class="pitfalls-label">踩坑记录 / What went wrong</p>
+        <ul>
+<li><span>一</span><div>一开始以为 agent 就是「会调工具的 chat」，写失败分类才发现关键在<b>执行权、读结果、停止条件</b>，缺一个就退回聊天框。</div></li>
+<li><span>二</span><div>看真实轨迹时，模型会写出「像在调用工具」的语句；判定要看<b>环境有没有真的返回结果</b>，不能只看它说了什么。</div></li>
+<li><span>三</span><div>五类失败最初分开列，最后发现大半都落在<b>循环</b>上：调用不对、结果不读、或者不知道该停。</div></li>
+        </ul>
+      </aside>
+
+      <div class="post-tags">
+        <span class="tag">作业01</span>
+        <span class="tag">Agent</span>
+        <span class="tag">概念</span>
+        <span class="tag">人机分工</span>
+      </div>
+
+      <nav class="post-nav" aria-label="相关页面">
+        <a href="hw1-tools.html"><span>NEXT / 实践篇</span>四个工具，各管一段</a>
+        <a href="hw2-mlp.html"><span>RELATED / 作业 02</span>手搓一个极小的 MLP，看它学会 XOR</a>
+      </nav>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>陈燕芃 · 苏州大学人工智能 · <span data-year>2026</span></p>
+    <p class="foot-links"><a href="about.html">关于</a><a href="#" data-print>打印本页</a><a href="#" data-top>回到顶部 ↑</a></p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="assets/js/shell.js"></script>
+</body>
+</html>

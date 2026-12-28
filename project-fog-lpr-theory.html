@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>理论依据：雾改变了什么，去雾又改变了什么？— 大雾天气下的车牌识别</title>
+  <meta name="description" content="雾对车牌识别的影响、暗通道先验去雾的原理，以及去雾可能带来的过暗、噪点、色偏和误判，导致车牌反而更难识别。">
+  <meta name="theme-color" content="#071a30">
+  <link rel="stylesheet" href="assets/css/fog-blue.css?v=2">
+</head>
+<body class="fb-page">
+  <a class="fb-skip" href="#main">跳到正文</a>
+
+  <header class="fb-top">
+    <div class="fb-wrap fb-top-inner">
+      <a class="fb-brand" href="project-fog-lpr.html" aria-label="回到项目简介">
+        <span class="fb-brand-mark" aria-hidden="true"></span>
+        <span class="fb-brand-text">大雾天气下的车牌识别</span>
+      </a>
+      <nav class="fb-tabs" aria-label="项目板块">
+        <a class="fb-tab is-active" href="project-fog-lpr-theory.html" aria-current="page">理论依据</a>
+        <a class="fb-tab" href="project-fog-lpr-detect.html">真实车牌检测</a>
+      </nav>
+      <a class="fb-top-back" href="project-fog-lpr-hub.html">← 返回目录</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="fb-hero fb-hero--theory">
+      <div class="fb-wrap fb-hero-grid">
+        <div class="fb-hero-copy">
+          <p class="fb-eyebrow">理论依据 / THEORY</p>
+          <h1 class="fb-hero-title">雾让车牌“变淡”，<br>去雾又可能让它<em>更难认</em>。</h1>
+          <p class="fb-hero-lead">大雾会同时压低对比度、冲淡颜色、模糊边缘。去雾想把丢失的信息找回来；可“雾有多厚”只能靠图去猜——猜过头，噪声、色偏和伪影就会被一起放大。</p>
+          <div class="fb-hero-tags">
+            <span class="fb-hero-tag">雾对车牌识别的影响</span>
+            <span class="fb-hero-tag">暗通道先验 DCP</span>
+            <span class="fb-hero-tag">去雾的代价</span>
+          </div>
+        </div>
+        <aside class="fb-hero-side">
+          <div class="fb-hero-quote">
+            <p class="fb-hero-quote-k">这一部分回答</p>
+            <p class="fb-hero-quote-t">雾拿走了什么？<br>去雾凭什么补回来？<br>为什么有时补坏了？</p>
+            <p class="fb-hero-quote-s">用同一张真实车牌照片和真实系统输出说明。合成雾只是把雾变浓、变淡的演示工具，这里不展开它的生成原理。</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         一、雾对车牌识别的影响
+         ============================================================ -->
+    <section class="fb-sec" id="fog">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">一 / 雾对车牌识别的影响</p>
+          <h2 class="fb-h2">雾拿走的不是亮度，<br>而是“看得清”所依赖的信息。</h2>
+          <p class="fb-lead">车牌识别靠三样东西：车牌和车身的<strong>明暗差</strong>、字符和底色的<strong>颜色差</strong>、笔画边缘的<strong>清晰度</strong>。雾把这三样一起削弱，越远的地方越严重。</p>
+        </header>
+
+        <div class="fb-fog-grid">
+          <div class="fb-fog-copy">
+            <ul class="fb-list">
+              <li><strong>对比度下降。</strong>雾像一层亮膜铺在画面上：暗部被抬亮、亮部被压低，车牌与背景的明暗差变小，整块牌像“浮”在灰白里。</li>
+              <li><strong>颜色变淡。</strong>空气光叠在画面上，黄牌、蓝牌和白底都会被冲淡；字符与底色的色差缩小，颜色这条线索变弱。</li>
+              <li><strong>边缘变糊。</strong>细小字符的笔画边界被模糊，G/C、T/Y 这类形状相近的字符更容易混在一起。</li>
+              <li><strong>系统看到的后果。</strong>检测器可能把车牌和背景混在一起而漏框；读字器即使找到了牌，最小字符概率也会一路下降；低于 0.85，系统只能拒识。</li>
+            </ul>
+            <p class="fb-callout"><strong>合成雾只是演示工具。</strong>右边用同一张公开真实车牌照片，叠上从清晰到重雾的模拟雾，方便把变化放在一张图上观察。项目里的 21 张雾图也是这样做出来的，<strong>不是真实雾天照片</strong>。</p>
+          </div>
+
+          <div class="fb-panel">
+            <div class="fb-panel-top">
+              <h3 class="fb-panel-title">同一张真实照片，雾越来越浓</h3>
+              <span class="fb-panel-badge">演示工具 · 点击切换</span>
+            </div>
+            <div class="fb-fog-stage">
+              <img class="fb-fog-img" id="fogImg" src="assets/img/fog-project/input/vu63gty_fog15.jpg" width="400" height="267" alt="VU63 GTY 真实照片叠上轻雾后的效果">
+              <span class="fb-fog-level" id="fogLevel">轻雾</span>
+            </div>
+            <div class="fb-fog-tabs" role="group" aria-label="选择雾的浓度">
+              <button type="button" class="fb-fog-tab" data-fog="0" aria-pressed="false">清晰</button>
+              <button type="button" class="fb-fog-tab is-on" data-fog="1" aria-pressed="true">轻雾</button>
+              <button type="button" class="fb-fog-tab" data-fog="2" aria-pressed="false">中雾</button>
+              <button type="button" class="fb-fog-tab" data-fog="3" aria-pressed="false">重雾</button>
+            </div>
+            <div class="fb-readouts">
+              <div class="fb-readout">
+                <span>原图分支读数</span>
+                <strong id="fogReadout">VU63GTY · 0.8845</strong>
+              </div>
+              <div class="fb-readout">
+                <span>系统结果</span>
+                <strong class="fb-verdict--ok" id="fogVerdict">接受</strong>
+              </div>
+            </div>
+            <p class="fb-panel-note" id="fogNote">轻雾：还是读成 VU63GTY，但最低字符概率从 0.9751 降到 0.8845；仍在 0.85 门槛之上。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         二、去雾的依据：DCP
+         ============================================================ -->
+    <section class="fb-sec fb-sec--tint" id="dcp">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">二 / 去雾的依据：暗通道先验（DCP）</p>
+          <h2 class="fb-h2">先估雾有多厚，<br>再把雾减回去。</h2>
+          <p class="fb-lead">暗通道先验（Dark Channel Prior，DCP）要解的是一个“反过来”的问题：照片里只有混合后的雾图 <code>H</code>，原图 <code>J</code> 和雾色 <code>A</code> 都混在里面。它先利用一个经验——<strong>清晰的户外照片里，局部小块总有一个颜色通道很暗</strong>——把雾的分布估出来，再把原图反解回去。先看雾图是怎么组成的，三步就都说得通了。</p>
+        </header>
+
+        <aside class="fb-model" aria-label="雾图成像模型与 DCP 的反解思路">
+          <p class="fb-model-k">DCP 的出发点 · 雾图成像模型</p>
+          <div class="fb-model-eq">H(x) = J(x) · t(x) + A · (1 − t(x))</div>
+          <div class="fb-model-vars">
+            <div class="fb-model-var"><strong>H(x)</strong><span>相机拍到的雾图。每个像素的 RGB 值，是唯一已知的量。</span></div>
+            <div class="fb-model-var"><strong>J(x)</strong><span>想恢复的无雾图。每个像素的 RGB 值，未知。</span></div>
+            <div class="fb-model-var"><strong>A</strong><span>大气光，也就是雾的颜色。近似一个整张图共用的亮色向量。</span></div>
+            <div class="fb-model-var"><strong>t(x)</strong><span>透射率，0–1。物体反射光穿过雾到达镜头的比例。<strong>t 越小，雾越厚。</strong></span></div>
+          </div>
+          <p class="fb-model-note">这个式子说的是：镜头收到的光由两部分相加——<strong>原图被雾削弱后的 <code>J·t</code></strong>，加上<strong>雾散射进来的亮雾色 <code>A(1−t)</code></strong>。所以雾不只是“让画面变亮”，它一边用 <code>t</code> 把原图的明暗差压扁，一边叠上一层接近白色的底。</p>
+          <div class="fb-model-derive">
+            <span class="fb-model-label">把 A 移到左边</span>
+            <code>H − A = t · (J − A)</code>
+            <span class="fb-model-arrow" aria-hidden="true">⇒</span>
+            <code>J = A + (H − A) / t</code>
+          </div>
+          <p class="fb-model-note"><strong>如果 A 和 t 都已知，恢复就是上面这条代数式。</strong>难点在于：<code>A</code> 是雾的颜色，<code>t(x)</code> 每个位置还不一样，它们都没有被记录在照片里。DCP 后面的三步，就是只靠 <code>H</code> 把 <code>A</code> 和 <code>t</code> 估出来。</p>
+        </aside>
+
+        <div class="fb-three">
+          <article class="fb-step-card">
+            <span class="fb-step-k">STEP 1 · 暗通道</span>
+            <h3 class="fb-step-title">为什么清楚的地方，总有一个通道接近黑？</h3>
+            <p class="fb-step-lead">暗通道是一把“测雾尺”：清晰图里它接近 0，有雾时它被抬到约 A·(1−t)。抬得越高，说明这处雾越厚。</p>
+            <p class="fb-step-text">看真实的无雾户外照片：树荫、深色车身、建筑背光面，总有很暗的东西；哪怕是鲜艳的颜色，也至少有一个颜色通道比较低——黄色车牌的蓝色通道、蓝天的红色通道。所以对绝大多数局部小块，<strong>先取每个像素 RGB 的最小值、再取块内最小值</strong>，结果会接近 0。这就是暗通道先验，它是一条统计经验，不是物理定律。</p>
+            <p class="fb-step-text">雾来了以后，每个颜色通道都被叠加了一层亮雾色 <code>A(1−t)</code>。原来接近 0 的暗通道被整体垫高，并且<strong>近似等于这层雾的亮度</strong>。暗处被抬得越多，t 越小、雾越厚。</p>
+            <div class="fb-step-eq">无雾：dark(x) ≈ 0<br>有雾：dark(x) ≈ A · (1 − t(x))</div>
+            <p class="fb-step-note">代码里为什么要那样做：<strong>3×3 中值</strong>先压掉孤立噪点，因为后面要取最小值，一个亮点瑕疵就能把整块结果带偏；<strong>15×15 最小值滤波</strong>是在每个局部窗口里找那个最暗的像素，窗口太小噪声多，太大又会把远近不同深度的雾混在一起。CB7 R605 重雾图的 dark 被抬到 132–235（清晰图应接近 0），就是雾留下的底。</p>
+          </article>
+          <article class="fb-step-card">
+            <span class="fb-step-k">STEP 2 · A 与 t</span>
+            <h3 class="fb-step-title">先估雾有多白，再算透过多少原图</h3>
+            <p class="fb-step-lead">A 是雾的底色，t 是每个位置的“原图透过率”：A 衡量雾色有多亮，t 衡量此处还剩多少原图。</p>
+            <p class="fb-step-text"><strong>① A 怎么估：</strong>暗通道最亮的那 0.1% 像素，最可能是“原本很暗、却被雾抬到最高”的位置——它们几乎只剩纯雾色，所以这些位置的 H 约等于 A。把对应像素在原图里的 RGB 分别求均值，就得到雾的颜色 A，并裁到 80–255，防止估得太暗让后面除法失控。本图 A≈237，接近白色，并不是随手取的 255。</p>
+            <p class="fb-step-text"><strong>② t 怎么估：</strong>把上一步的关系 <code>dark ≈ A(1−t)</code> 反过来解，得到 <code>t ≈ 1 − dark/A</code>。dark 越接近 A，t 越接近 0，表示雾越厚、原图几乎透不过来；dark 越接近 0，t 越接近 1，表示越通透。<strong>t 不是亮度，而是“还有多少原图的光穿过来”的比例。</strong></p>
+            <div class="fb-step-eq">t(x) = 1 − 0.85 · dark(x) / max(A)<br>再裁到 [0.12, 1]，做 15×15 均值平滑</div>
+            <p class="fb-step-note">两个刻意的保留：<strong>乘 0.85</strong> 表示只去掉约 85% 的雾，留一点雾，降低“把噪声也当信号放大”的风险；<strong>clip + 均值平滑</strong>是因为暗通道按块估计会有锯齿，直接逐像素恢复会出现方块和光晕。CB7 图 dark 为 132–235、A≈237，算出 t≈0.16–0.53；下一张图里亮处更通透，暗处雾更厚。</p>
+          </article>
+          <article class="fb-step-card">
+            <span class="fb-step-k">STEP 3 · 恢复</span>
+            <h3 class="fb-step-title">减掉雾色，再把被压扁的对比度除回来</h3>
+            <p class="fb-step-lead">先减 A 去掉那层亮雾，再除以 t 把被雾缩小的明暗差放大回原尺度，最后加回 A。</p>
+            <p class="fb-step-text"><strong>为什么先减 A：</strong>H 里混进了 A(1−t) 的亮雾色。把 A 从 H 里减掉，由 <code>H − A = t(J − A)</code> 可以看出，剩下的正好是“无雾图相对雾色的明暗差”，只是这份差被 t 缩小了。</p>
+            <p class="fb-step-text"><strong>为什么再除以 t：</strong>本来要恢复的是 <code>J − A</code>，手里却只有 <code>t(J − A)</code>；除以 t 就把缩小的那部分放大回来，最后加回 A。t 越小表示雾越厚，除的倍数就越大——所以浓雾处会被更强地拉回对比度，薄雾处只轻轻处理。</p>
+            <div class="fb-step-eq">J = A + (H − A) / max(t, t_min)<br>t_min = 0.12；最后按每通道 1–99% 分位拉伸</div>
+            <p class="fb-step-note"><strong>代价也在除法里：</strong>噪声、压缩痕迹、色偏会被一起放大。t_min 防止除以过小或为零的数；1–99% 分位拉伸再把截断后的亮度范围铺满。DCP 只能恢复对比度，已经糊掉、丢掉的笔画不会凭空出现——这正是下一节“去雾为什么有时反而让识别变难”的根源。CB7 R605 重雾图走 DCP 后读出 CB7R605（最低字符概率 0.9997），但换到轻雾的 VU63GTY 上反而失败。</p>
+          </article>
+        </div>
+
+        <div class="fb-dcp-grid" aria-label="CB7 R605 重雾图的 DCP 四步">
+          <figure class="fb-dcp-card">
+            <img class="fb-dcp-img" src="assets/img/fog-project/guide/dcp_cb7_input.jpg" width="400" height="225" loading="lazy" alt="CB7 R605 重雾输入图：画面被白色雾洗过，车牌对比度很低">
+            <figcaption class="fb-dcp-body">
+              <span class="fb-dcp-kicker">① 含雾图 H</span>
+              <strong class="fb-dcp-title">整个画面被雾抬亮</strong>
+              <p class="fb-dcp-text">车牌和车身的对比度很低，原图分支没有检出有效车牌。“重雾”是演示里模拟的浓度，不是真实天气。</p>
+            </figcaption>
+          </figure>
+          <figure class="fb-dcp-card">
+            <img class="fb-dcp-img" src="assets/img/fog-project/guide/dcp_cb7_dark.jpg" width="400" height="225" loading="lazy" alt="DCP 暗通道图：整体偏亮，车牌和车身附近出现深浅变化">
+            <figcaption class="fb-dcp-body">
+              <span class="fb-dcp-kicker">② 暗通道 dark</span>
+              <strong class="fb-dcp-title">越亮的地方，雾抬得越高</strong>
+              <p class="fb-dcp-text">没有雾时暗通道应接近黑；整张图被抬到 132–235，说明雾把暗处整体垫高了。</p>
+            </figcaption>
+          </figure>
+          <figure class="fb-dcp-card">
+            <img class="fb-dcp-img" src="assets/img/fog-project/guide/dcp_cb7_t.jpg" width="400" height="225" loading="lazy" alt="DCP 估出的透射率图：整体偏暗，底部略亮">
+            <figcaption class="fb-dcp-body">
+              <span class="fb-dcp-kicker">③ 透射率 t</span>
+              <strong class="fb-dcp-title">这张“雾厚度估计图”亮=通透，暗=雾厚</strong>
+              <p class="fb-dcp-text">t 先裁到 0.12–1，再做 15×15 均值平滑；本图 t 大约在 0.16–0.53 之间。</p>
+            </figcaption>
+          </figure>
+          <figure class="fb-dcp-card">
+            <img class="fb-dcp-img" src="assets/img/fog-project/guide/dcp_cb7_out.jpg" width="400" height="225" loading="lazy" alt="DCP 去雾后的 CB7 R605：车牌和车身对比度明显恢复">
+            <figcaption class="fb-dcp-body">
+              <span class="fb-dcp-kicker">④ 去雾结果 J</span>
+              <strong class="fb-dcp-title">对比度回来了</strong>
+              <p class="fb-dcp-text">这张重雾图的 DCP 分支读出 <strong>CB7R605</strong>，最低字符概率 0.9997，被系统接受。</p>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="fb-resultbar">
+          <span class="fb-resultbar-k">同一张图</span>
+          <span>原图分支：没有检出有效车牌 <span class="fb-resultbar-arrow">→</span> DCP 分支：读出 <strong>CB7R605</strong>（最低字符概率 0.9997）</span>
+        </div>
+
+        <div class="fb-formula" aria-label="DCP 关键公式">
+          <p class="fb-formula-title">把三步翻译成代码：这几行分别对应什么原理</p>
+          <div class="fb-formula-row">
+            <span class="fb-formula-label">暗通道</span>
+            <code class="fb-formula-code">dark = erode<sub>15×15</sub>( min<sub>c</sub>( median<sub>3</sub>(H) ) )</code>
+            <span class="fb-formula-note">先 3×3 中值去噪，避免孤立噪点在取最小值时决定整块；再取 RGB 三通道最小值（最容易被雾抬高的那个通道）；15×15 最小值滤波 = 在每个局部块里找最暗的像素。</span>
+          </div>
+          <div class="fb-formula-row">
+            <span class="fb-formula-label">大气光 A</span>
+            <code class="fb-formula-code">A<sub>c</sub> = mean( H<sub>c</sub>[p] ),　p ∈ dark 最亮的 0.1%</code>
+            <span class="fb-formula-note">这些像素的 H 最接近纯雾色，用它们的各通道均值估 A；裁到 80–255，防止 A 太小令后面除法失控。算 t 时用最大的通道值 max(A) 作标量；本图 A≈237，接近白色。</span>
+          </div>
+          <div class="fb-formula-row">
+            <span class="fb-formula-label">透射率 t</span>
+            <code class="fb-formula-code">t = 1 − 0.85 · dark / max(A)</code>
+            <span class="fb-formula-note">ω = 0.85 故意只去掉约 85% 的雾，别把噪声也当信息放大；t 先裁到 [0.12, 1]，再做 15×15 均值平滑，消除按块估计产生的锯齿和光晕。</span>
+          </div>
+          <div class="fb-formula-row">
+            <span class="fb-formula-label">恢复 J</span>
+            <code class="fb-formula-code">J = (H − A) / max(t, 0.12) + A</code>
+            <span class="fb-formula-note">先减雾色 A、再除 t 把被压缩的对比度拉回，最后加回 A；恢复后逐通道按 1–99% 分位拉伸并截到 0–255。<code>t_min = 0.12</code> 同时防止除以过小的数。</span>
+          </div>
+        </div>
+
+        <p class="fb-callout"><strong>注意作用范围：</strong>DCP 分支先对整张图去雾，得到 <code>J</code> 后再在 <code>J</code> 上重新找牌、裁剪、读字。去雾改变了整张图的亮度与对比度，所以两条分支得到的检测框也可能不同。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         三、去雾的代价
+         ============================================================ -->
+    <section class="fb-sec" id="harm">
+      <div class="fb-wrap">
+        <header class="fb-sec-head">
+          <p class="fb-kicker">三 / 去雾的代价</p>
+          <h2 class="fb-h2">为什么去雾有时反而<br>让车牌更难识别？</h2>
+          <p class="fb-lead">去雾不是免费增益：它靠估计，而恢复公式要除以估计值。恢复出的图可能更“硬”、更饱和、更吵，甚至破坏车牌原有的低对比细节。</p>
+        </header>
+
+        <div class="fb-harm-grid">
+          <article class="fb-harm-card">
+            <span class="fb-harm-icon" aria-hidden="true">估</span>
+            <h3 class="fb-harm-title">t 是估计值，不是真实厚度</h3>
+            <p class="fb-harm-text">暗通道假设局部总有很暗的像素；白色车身、高光、反光车牌和小字符区域可能不满足。t 估小了 → <strong>过度去雾</strong>：画面过暗、发硬，出现光晕和色块，车牌与背景的层次被压坏。</p>
+          </article>
+          <article class="fb-harm-card">
+            <span class="fb-harm-icon" aria-hidden="true">除</span>
+            <h3 class="fb-harm-title">除以 t 会放大噪声与色偏</h3>
+            <p class="fb-harm-text">恢复公式要除以透射率：t 越小，噪声、压缩痕迹、颜色偏差被放得越大；最后的 1–99% 拉伸还会继续强化。<strong>没有的笔画不会被补出来，噪点却可能被当成笔画。</strong></p>
+          </article>
+          <article class="fb-harm-card">
+            <span class="fb-harm-icon" aria-hidden="true">薄</span>
+            <h3 class="fb-harm-title">清晰图、轻雾图本来够用</h3>
+            <p class="fb-harm-text">雾很薄时，原图已经有足够信息；多一次去雾反而改变亮度、色彩和纹理。去雾后的图还要重新找牌、裁剪，检测框也可能跟着变——<strong>整条链路都被牵动</strong>。</p>
+          </article>
+        </div>
+
+        <h3 class="fb-h3" style="margin-top:42px;">同一张轻雾图：原图读对，去雾分支没有合法读数</h3>
+        <div class="fb-evidence">
+          <article class="fb-evidence-card fb-evidence-card--raw">
+            <div class="fb-evidence-head">
+              <strong>原图分支</strong>
+              <span class="fb-evidence-tag">接受</span>
+            </div>
+            <img class="fb-evidence-img" src="assets/img/fog-project/input/vu63gty_fog15.jpg" width="400" height="267" loading="lazy" alt="VU63 GTY 轻雾原图：雾较淡，车牌仍可辨认">
+            <div class="fb-evidence-body">
+              <p class="fb-evidence-caption">输入：VU63 GTY · 轻雾</p>
+              <img class="fb-evidence-crop" src="assets/img/fog-project/blue/raw_vu15_crop.png" width="390" height="128" loading="lazy" alt="原图分支裁出的 VU63GTY 车牌：字符清楚">
+              <p class="fb-evidence-result">读出 VU63GTY · 最低字符概率 0.8845</p>
+              <p class="fb-evidence-line">高于 0.85，也通过格式校验；自动模式选择原图分支。</p>
+            </div>
+          </article>
+
+          <article class="fb-evidence-card fb-evidence-card--damage">
+            <div class="fb-evidence-head">
+              <strong>DCP 分支</strong>
+              <span class="fb-evidence-tag">没有合法读数</span>
+            </div>
+            <img class="fb-evidence-img" src="assets/img/fog-project/blue/dcp_vu15_full.jpg" width="400" height="267" loading="lazy" alt="VU63 GTY 轻雾图经过 DCP 去雾后的结果：颜色偏重、对比更硬，噪点被放大">
+            <div class="fb-evidence-body">
+              <p class="fb-evidence-caption">去雾图：颜色偏重、发硬，噪点被一并放大</p>
+              <img class="fb-evidence-crop" src="assets/img/fog-project/blue/dcp_vu15_crop.png" width="367" height="128" loading="lazy" alt="DCP 分支裁出的车牌区域：字符发糊，对比度反而变差">
+              <p class="fb-evidence-result">车牌候选 VU43CY · 最低字符概率 0.292</p>
+              <p class="fb-evidence-line">低于 0.85，不能接受；另一个小框读数失败。这个分支最终没有交出合法车牌。</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="fb-both">
+          <div class="fb-both-card">
+            <span class="fb-both-k">去雾也救回过</span>
+            <p><strong>CB7 R605 · 重雾：</strong>原图分支没有检出有效车牌，DCP 分支读出 <strong>CB7R605</strong>（0.9997）。重雾档的整牌正确数从原图的 3/7 回到 5/7。</p>
+          </div>
+          <div class="fb-both-card">
+            <span class="fb-both-k">但整体并不总是更好</span>
+            <p><strong>清晰图上：</strong>原图分支 6/7，DCP 分支只有 5/7。VU63 GTY 轻雾图原图读对，DCP 分支反而失败——这就是“去雾伤到识别”的实例。</p>
+          </div>
+        </div>
+
+        <div class="fb-conclusion">
+          <p class="fb-conclusion-k">结论 / what this means</p>
+          <h3>去雾不是一个“打开就对”的开关。</h3>
+          <p>它是一把有条件的工具：雾重、车牌还能被找回来时，它能救场；雾薄、局部估计不准时，它会放大噪声、色偏和伪影，让识别更难。系统因此保留两条分支——原图和去雾图各自找牌、读字，谁更有把握就听谁的；两边都过不了 <strong>0.85 门槛与格式校验</strong>，就明确说“看不清”。</p>
+          <div class="fb-btn-row">
+            <a class="fb-btn fb-btn--light" href="project-fog-lpr-detect.html">进入真实车牌检测 →</a>
+            <a class="fb-btn fb-btn--ghost" href="project-fog-lpr-hub.html">返回板块入口</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="fb-footer">
+    <div class="fb-wrap fb-footer-inner">
+      <div class="fb-footer-main">
+        <div class="fb-footer-brand">大雾天气下的车牌识别 <span>THEORY · FOG &amp; DEHAZING</span></div>
+        <nav class="fb-footer-links" aria-label="页脚导航">
+          <a href="project-fog-lpr.html">项目简介</a>
+          <a href="project-fog-lpr-hub.html">板块入口</a>
+          <a href="project-fog-lpr-detect.html">真实车牌检测</a>
+          <a href="homework.html">课程作业</a>
+          <a href="#main">回到顶部 ↑</a>
+        </nav>
+      </div>
+      <p class="fb-footer-note">图示与数值来自本地实验的真实输出：7 张公开真实车牌照片（Roboflow「Vehicle Registration Plates」数据集，CC BY 4.0），以及在这些照片上叠加的 21 张模拟雾图；未使用真实雾天照片。网页互动为预计算回放，不在浏览器里跑模型。</p>
+    </div>
+  </footer>
+
+  <script src="assets/js/fog-theory.js?v=1"></script>
+</body>
+</html>

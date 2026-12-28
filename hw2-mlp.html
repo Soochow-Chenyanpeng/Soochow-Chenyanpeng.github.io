@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#06172b">
+  <title>手搓一个极小的 MLP，看它学会 XOR · 作业02</title>
+  <meta name="description" content="作业二：在浏览器里手写前向与反向传播，训练一个 6 隐藏单元的 MLP 学 XOR，并对照宽度、学习率、初值对结果的影响。">
+  <meta property="og:title" content="手搓一个极小的 MLP，看它学会 XOR">
+  <meta property="og:description" content="160 个点、6 个 tanh、25 个可学习参数；反向传播手写，边界是算出来的。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='6' fill='%2306172b'/%3E%3Ctext x='32' y='45' font-family='Arial,sans-serif' font-size='34' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/v2.css">
+  <link rel="stylesheet" href="assets/css/site-blue.css?v=1">
+</head>
+<body class="page-hw2-mlp">
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="index.html"><span class="brand-dot" aria-hidden="true"></span>陈燕芃<span class="brand-sub">YANPENG</span></a>
+      <nav class="top-nav" aria-label="主导航">
+        <a href="index.html">首页</a>
+        <a href="homework.html" aria-current="page">课程作业</a>
+        <a href="lab.html">实验</a>
+        <a href="about.html">关于</a>
+      </nav>
+    </div>
+    <div class="progress" aria-hidden="true"><i data-progress></i></div>
+  </header>
+
+  <main id="main" class="wrap wrap-narrow">
+    <div class="article-head">
+      <div class="head-photo hw2" aria-hidden="true"></div>
+      <div class="file-watermark" aria-hidden="true">02</div>
+      <p class="eyebrow">作业 02 / HW2 · MLP</p>
+      <h1>手搓一个极小的 MLP，看它学会 XOR</h1>
+      <p class="article-deck">
+        一条直线切不开 XOR：一条对角线上的两个点是类别 1，另一条对角线上的两个点是类别 0。
+        书上说「加一层隐藏层就能解决」，我想看到的是它到底改变了什么。所以有了下面这个页面：
+        160 个点、2 个输入、6 个 tanh 神经元、1 个输出，一共 25 个可学习参数。点开始训练，深色的判定区域会自己弯起来。
+      </p>
+      <div class="article-meta">
+        <span>2026 / 11</span>
+        <span>交互实验 · 约 6 分钟</span>
+        <span>手写反向传播，无深度学习库</span>
+        <span>25 个可学习参数</span>
+      </div>
+    </div>
+
+    <div class="tldr">
+      <p class="tldr-label">TL;DR / 如果只看三行</p>
+      <p class="tldr-main">加一层隐藏层，真正变化的不是「参数变多了」，而是判定边界从一条直线变成了一组可以弯折的曲线。但能不能学会，还取决于三件事：<strong>宽度决定能不能，学习率决定快不快，初值决定从哪儿开始。</strong></p>
+      <div class="metrics">
+        <div class="metric"><strong>75%</strong><span>1 个隐藏单元的上限：一条直线最多分对 3/4 类</span></div>
+        <div class="metric"><strong>9/20</strong><span>2 个单元能在 2500 轮内学会（loss &lt; 0.01）的初始种子数</span></div>
+        <div class="metric"><strong>1004</strong><span>6 个单元、lr = 0.3 的中位轮数（20 个种子）</span></div>
+      </div>
+      <div class="readpath">
+        <span>读法</span>
+        <a href="#lab">先玩实验室</a>
+        <a href="#observe">三个观察</a>
+        <a href="#compare">对照实验</a>
+        <a href="#repro">复现记录</a>
+      </div>
+    </div>
+
+    <article class="prose">
+      <div id="lab">
+        <div class="lab" id="mlpLab">
+          <div class="lab-bar">
+            <span>MLP / TRAINED IN BROWSER</span>
+            <span class="lab-status" id="mlpStatus" role="status">就绪 · 参数已初始化</span>
+          </div>
+
+          <div class="lab-grid">
+            <div class="lab-plot-col">
+              <figure class="lab-figure">
+                <canvas id="mlpPlot" width="600" height="600" role="img" aria-label="XOR 的决策边界：蓝色越深表示模型越确信是类别 1，白点是类别 0 的样本，深色点是类别 1 的样本">你的浏览器不支持 canvas，看不到这个图。</canvas>
+              </figure>
+              <ul class="lab-legend" aria-label="图例">
+                <li><i class="dot0" aria-hidden="true"></i>类别 0</li>
+                <li><i class="dot1" aria-hidden="true"></i>类别 1</li>
+                <li><i class="grad" aria-hidden="true"></i>判为 1 的概率</li>
+                <li><i class="line" aria-hidden="true"></i>判定边界</li>
+              </ul>
+
+              <div class="lab-loss">
+                <div class="lab-loss-head">
+                  <span>损失 / MSE · 每轮一个点</span>
+                  <b id="mlpLossNow">—</b>
+                </div>
+                <canvas id="mlpLossChart" width="520" height="96" role="img" aria-label="损失随训练轮次变化的曲线">损失曲线。</canvas>
+              </div>
+            </div>
+
+            <div class="lab-side">
+              <div class="lab-control">
+                <div class="lab-control-head">
+                  <label for="mlpHidden">隐藏神经元</label>
+                  <output id="mlpHiddenVal" for="mlpHidden">6</output>
+                </div>
+                <input id="mlpHidden" type="range" min="1" max="8" step="1" value="6">
+              </div>
+
+              <div class="lab-control">
+                <div class="lab-control-head"><span>学习率 η</span><span class="hint">下一轮生效</span></div>
+                <div class="seg" id="mlpLrGroup" role="group" aria-label="学习率">
+                  <button type="button" data-lr="0.1">0.1</button>
+                  <button type="button" data-lr="0.3" class="on" aria-pressed="true">0.3</button>
+                  <button type="button" data-lr="1">1</button>
+                  <button type="button" data-lr="3">3</button>
+                </div>
+              </div>
+
+              <div class="lab-control">
+                <div class="lab-control-head"><span>激活函数</span><span class="hint">切换会重置</span></div>
+                <div class="seg" id="mlpActGroup" role="group" aria-label="激活函数">
+                  <button type="button" data-act="tanh" class="on" aria-pressed="true">tanh</button>
+                  <button type="button" data-act="relu">ReLU</button>
+                </div>
+              </div>
+
+              <div class="lab-control">
+                <div class="lab-control-head"><span>训练速度</span><span class="hint">轮 / 帧</span></div>
+                <div class="seg" id="mlpSpeedGroup" role="group" aria-label="训练速度">
+                  <button type="button" data-speed="1">1×</button>
+                  <button type="button" data-speed="4" class="on" aria-pressed="true">4×</button>
+                  <button type="button" data-speed="16">16×</button>
+                </div>
+              </div>
+
+              <div class="lab-stats" aria-label="训练状态">
+                <div><span>轮次</span><strong id="mlpEpoch">0</strong></div>
+                <div><span>损失</span><strong id="mlpLoss">—</strong></div>
+                <div><span>准确率</span><strong id="mlpAcc">—</strong></div>
+                <div><span>参数</span><strong id="mlpParams">25</strong></div>
+              </div>
+
+              <div class="lab-actions">
+                <button class="btn primary" id="mlpTrain" type="button" aria-pressed="false">开始训练</button>
+                <div class="lab-mini">
+                  <button class="btn" id="mlpStep" type="button">单步 +1</button>
+                  <button class="btn" id="mlpReset" type="button">重置</button>
+                  <button class="btn" id="mlpReseed" type="button">换初值</button>
+                </div>
+              </div>
+
+              <p class="lab-tip" id="mlpTip">默认 6 个神经元、学习率 0.3。把「隐藏神经元」拖到 1，再训练一次，看看它卡在哪。</p>
+
+              <div class="lab-neurons">
+                <p class="lab-sub">隐藏层 / 每个神经元一条线</p>
+                <div class="neuron-grid" id="mlpNeurons"></div>
+              </div>
+            </div>
+          </div>
+
+          <details class="lab-params">
+            <summary>参数表 / W₁、b、v 实时数值</summary>
+            <div class="params-body">
+              <table>
+                <thead><tr><th scope="col">单元</th><th scope="col">w₁</th><th scope="col">w₂</th><th scope="col">b</th><th scope="col">v → 输出</th></tr></thead>
+                <tbody id="mlpParamBody"></tbody>
+              </table>
+              <p class="lab-out" id="mlpOutWeights"></p>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <h2 id="observe">三个观察</h2>
+      <ol>
+        <li><strong>一个神经元只能切一刀。</strong>隐藏层只有 1 个单元时，准确率停在 75%，loss ≈ 0.17——正好是一条线性边界能分对 3/4 类点的上限，第 4 类怎么调都分不开。</li>
+        <li><strong>2 个够用，但要看运气。</strong>数学上 2 个单元已经能围出对角区域，可 20 个初始种子里只有 9 个在 2500 轮内把 loss 压到 0.01 以下，中位 1720 轮；默认种子 42 用了 1746 轮；种子 7 到 2500 轮时准确率已经是 100%，但 loss 还停在 0.0112。宽度是必要条件，不是充分条件。</li>
+        <li><strong>学习率决定快慢。</strong>同样 6 个单元、种子 42：lr 0.3 用 1065 轮把 loss 压到 0.01 以下，lr 1 只要 321 轮，lr 3 只要 101 轮；lr 0.1 跑到 2500 轮上限时还有 0.018，20 个种子里只有 2 个成功。</li>
+      </ol>
+
+      <h2 id="how">实现只有三步</h2>
+      <pre><code>h  = tanh(W₁·x + b₁)        # 6 个隐藏单元，每个 2 个权重 + 1 个偏置
+ŷ  = sigmoid(v·h + b₂)      # 1 个输出
+L  = mean((ŷ - t)²)
+
+dL/dŷ = 2(ŷ - t) / N
+# 链式法则往回推，得到 W₁、b₁、v、b₂ 的梯度
+W  ← W - η · ∂L/∂W          # 全量梯度下降，一轮 = 一次更新</code></pre>
+      <p>反向传播是手写的，没有用任何深度学习库；图上每个像素都跑一次前向，所以边界是算出来的，不是画上去的。数据和初值都固定种子，重置后完全一样，方便对照不同超参数。</p>
+
+      <h2 id="compare">对照实验</h2>
+      <p>「学会」= 在 2500 轮内把 loss 压到 0.01 以下。每个数字都是 20 个初始种子（0–19）、同一份数据（种子 20261118）跑出来的。</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">隐藏层宽度 · lr 0.3</th><th scope="col">成功</th><th scope="col">中位轮数</th><th scope="col">备注</th></tr></thead>
+          <tbody>
+            <tr><td>1 个</td><td class="num">0 / 20</td><td class="num">—</td><td>准确率 75%、loss ≈ 0.17：线性上限</td></tr>
+            <tr><td>2 个</td><td class="num">9 / 20</td><td class="num">1720</td><td>种子 42：1746 轮；种子 7：2500 轮时 loss 0.0112</td></tr>
+            <tr><td>3 个</td><td class="num">19 / 20</td><td class="num">1321</td><td>没学出来的那个停在 loss ≈ 0.13</td></tr>
+            <tr><td>4 个</td><td class="num">20 / 20</td><td class="num">1077</td><td>—</td></tr>
+            <tr><td>6 个（默认）</td><td class="num">20 / 20</td><td class="num">1004</td><td>种子 42：1065 轮</td></tr>
+            <tr><td>8 个</td><td class="num">20 / 20</td><td class="num">903</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">学习率 · 6 个单元</th><th scope="col">成功</th><th scope="col">中位轮数</th><th scope="col">备注</th></tr></thead>
+          <tbody>
+            <tr><td>0.1</td><td class="num">2 / 20</td><td class="num">2360</td><td>多数到 2500 轮仍停在 loss ≈ 0.016</td></tr>
+            <tr><td>0.3（默认）</td><td class="num">20 / 20</td><td class="num">1004</td><td>种子 42：1065 轮</td></tr>
+            <tr><td>1</td><td class="num">20 / 20</td><td class="num">303</td><td>种子 42：321 轮</td></tr>
+            <tr><td>3</td><td class="num">20 / 20</td><td class="num">103</td><td>种子 42：101 轮</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>激活函数也对比了：tanh 20/20 成功、中位 1004 轮；ReLU 18/20、中位 1045 轮——同一宽度下 ReLU 偶有一两个种子学不出来。</p>
+
+      <details class="evidence">
+        <summary>更正：旧版页面里的两个数字</summary>
+        <div class="evidence-body">
+          <p>第一版写「1 个神经元 loss 停在 0.25、准确率 50%」和「2 个单元换种子 7 直接卡在 0.25」。用同一份代码重跑 20 个种子后，这两条都不准确：</p>
+          <ul>
+            <li>1 个单元：准确率 75%、loss ≈ 0.17，正好是「一条线性边界分对 3/4 类」的上限，不是全猜一类；</li>
+            <li>2 个单元、种子 7：2500 轮时准确率已经是 100%，loss 0.0112，只差一点没过 0.01 的阈值；真正卡住的是 2 个单元里那 11 个没学出来的种子，loss 停在 ≈0.13。</li>
+          </ul>
+          <p>单次结果波动太大，所以这一版把「一个种子的轮数」换成了「20 个种子的成功率与中位轮数」。</p>
+        </div>
+      </details>
+
+      <details class="evidence" id="repro">
+        <summary>复现记录：数据、参数、种子</summary>
+        <div class="evidence-body">
+          <ul>
+            <li><strong>数据：</strong>160 个点，四个簇各 40 个（坐标 0.14 / 0.86 附近，高斯抖动 0.075），x₁、x₂ ∈ [0.02, 0.98]，按 XOR 规则标注；数据种子 20261118。</li>
+            <li><strong>参数：</strong>W₁ 是 6×2 = 12 个权重，b₁ 6 个，输出权重 v 6 个，输出偏置 b₂ 1 个，共 25 个可学习参数。</li>
+            <li><strong>训练：</strong>损失用 MSE，全量梯度下降（一轮 = 一次参数更新），隐藏层 tanh、输出 sigmoid，默认学习率 0.3；单次实验上限 2500 轮。</li>
+            <li><strong>判据：</strong>「学会」= 2500 轮内 loss 首次低于 0.01。上面的成功率与中位轮数，是 20 个初始种子（0–19）在同一份数据上跑出来的。</li>
+            <li><strong>绘制：</strong>决策边界是把 600×600 画布上每个像素点跑一次前向，按概率上色；不是插值，也不是预渲染的图。</li>
+            <li><strong>实验脚本：</strong>tools/mlp-experiments.mjs（与页面同一份实现，逐行对照），结果 JSON 在 tools/mlp-results.json。</li>
+          </ul>
+          <p>还没做的：把实现和这组结果放进公开仓库（现在脚本只在本地）。</p>
+        </div>
+      </details>
+
+      <h2>作业要求对照</h2>
+      <ul class="checklist">
+        <li>参数初始化，固定种子可复现</li>
+        <li>前向传播与损失计算</li>
+        <li>手写反向传播（链式法则）</li>
+        <li>梯度下降更新全部参数</li>
+        <li>决策边界与损失曲线可视化</li>
+        <li>宽度 / 学习率 / 激活函数对比</li>
+      </ul>
+
+      <blockquote>宽度决定能不能，学习率决定快不快，初值决定从哪儿开始。</blockquote>
+
+      <aside class="pitfalls" aria-label="踩坑记录">
+        <p class="pitfalls-label">踩坑记录 / What went wrong</p>
+        <ul>
+<li><span>一</span><div>参数量第一次算成 <b>3×hidden+1</b>（6 个单元 = 19），实际是 <b>4×hidden+1</b>（25）——把偏置漏了一组。</div></li>
+<li><span>二</span><div>seed 7 的曲线早期看着像卡住，其实只是还没收敛；跑到 2500 epoch 时已经能到 1.0。</div></li>
+<li><span>三</span><div>一开始把 50 epoch 的 loss 当最终结果，复现时才发现<b>要看得更久</b>，结论才站得住。</div></li>
+        </ul>
+      </aside>
+
+      <div class="post-tags">
+        <span class="tag">作业02</span>
+        <span class="tag">MLP</span>
+        <span class="tag">XOR</span>
+        <span class="tag">反向传播</span>
+        <span class="tag">可视化</span>
+      </div>
+
+      <nav class="post-nav" aria-label="相关页面">
+        <a href="hw1-tools.html"><span>PREV / 作业 01 实践篇</span>四个工具，各管一段</a>
+<a href="project-fog-lpr.html"><span>NEXT / 雾天车牌项目</span>先定问题，再定模型</a>
+      </nav>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>陈燕芃 · 苏州大学人工智能 · <span data-year>2026</span></p>
+    <p class="foot-links"><a href="about.html">关于</a><a href="#" data-print>打印本页</a><a href="#" data-top>回到顶部 ↑</a></p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="assets/js/shell.js"></script>
+  <script src="assets/js/mlp-lab.js"></script>
+</body>
+</html>
